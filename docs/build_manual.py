@@ -53,7 +53,7 @@ S.append(Spacer(1, 70 * mm))
 S.append(Paragraph("DVIANCE", ParagraphStyle("c1", fontName="BodyB", fontSize=34, leading=40, textColor=INK)))
 S.append(Paragraph("MID RECOVER", ParagraphStyle("c2", fontName="BodyB", fontSize=34, leading=42, textColor=ACCENT)))
 S.append(Spacer(1, 8))
-S.append(Paragraph("Manuel d'utilisation — version 1.2", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
+S.append(Paragraph("Manuel d'utilisation — version 1.3", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
 S.append(Spacer(1, 18))
 S.append(Paragraph("Restauration du mid, compatibilité mono et phantom center, en trois bandes.<br/>"
                    "VST3 (Windows, macOS), AU (macOS) et JSFX (REAPER).",
@@ -92,7 +92,7 @@ P("3. L'interface", h1)
 img = Image(os.path.join(os.path.dirname(os.path.abspath(__file__)), "MidRecover_interface.png"), width=150 * mm, height=150 * mm * 712 / 1020)
 S.append(img)
 S.append(Paragraph("Exemple : signal en opposition de phase, Mono Guard actif sur le médium et l'aigu, Recover à 150 % sur le grave, Gain match actif.", small))
-P("L'interface se lit de haut en bas. La <b>barre du haut</b> réunit le mode de traitement, le menu Monitor (ce que vous "
+P("L'interface se lit de haut en bas. La <b>barre du haut</b> réunit la case Single band, le mode de traitement, le menu Monitor (ce que vous "
   "écoutez) et l'interrupteur Tips. Viennent ensuite <b>trois cadres de bande</b>, grave, médium et aigu ; leur titre "
   "indique la plage de fréquences réelle, mise à jour quand vous déplacez les crossovers. Chaque cadre contient le "
   "vumètre de la bande, la case Guard et quatre boutons rangés en deux sections : IMAGE (Width, Recover) et CENTRE "
@@ -149,6 +149,7 @@ table([
     ["Transients", "0 à 100 %", "60 %", "Protection des attaques du phantom center"],
     ["Output", "−12 à +12 dB", "0 dB", "Gain de sortie"],
     ["Gain match", "Off / On", "Off", "Compensation automatique du niveau"],
+    ["Single band", "Off / On", "Off", "Spectre complet via la bande centrale"],
 ], [28 * mm, 42 * mm, 22 * mm, 78 * mm])
 
 # ------------------------------------------------------------------ 5
@@ -186,6 +187,13 @@ P("<b>Linear phase</b> utilise des filtres FIR à phase linéaire, avec une sép
   "traitement à phase linéaire, il peut produire un léger pré-écho sur les transitoires très marqués quand on pousse "
   "fort les réglages. Si votre DAW ne recompense pas immédiatement la latence après un changement de mode en cours de "
   "lecture, relancez simplement la lecture.")
+P("<b>Single band.</b> La case Single band, dans la barre du haut, désactive le multibande. Seule la bande centrale "
+  "reste active, renommée FULL : ses réglages, son vumètre et son Guard s'appliquent alors au spectre complet, sans "
+  "aucun crossover. Les bandes grave et aigu, ainsi que les fréquences de séparation, sont grisées et ignorées, mais "
+  "leurs réglages sont conservés pour le retour en multibande. Le phantom center suit la même logique : seul le gain "
+  "Phantom de la bande centrale s'applique, sur tout le spectre. Ce mode convient aux corrections globales rapides ou "
+  "aux sources dont le problème de largeur n'est pas lié à une zone de fréquence. Il fonctionne dans les deux modes de "
+  "traitement et reste transparent au bit près au neutre.")
 P("Dans les deux modes, avec tous les réglages au neutre, la sortie est identique au bit près à l'entrée, retard compris "
   "en Linear phase. Le plugin ne filtre jamais le signal sec : il lui ajoute seulement les corrections demandées. Ne "
   "l'utilisez donc pas en parallèle avec une copie non traitée du signal en Linear phase sans compenser la latence.", note)
@@ -264,7 +272,7 @@ P("<b>Pourquoi le niveau bouge-t-il lentement après un réglage ?</b> C'est Gai
   "secondes. Désactivez-le si vous préférez régler le niveau vous-même.")
 P("<b>Le plugin accepte-t-il le mono ?</b> Non, il est conçu pour une entrée et une sortie stéréo.")
 S.append(Spacer(1, 16))
-P("DVIANCE Mid Recover 1.2 — DVIANCE, Bruxelles.", small)
+P("DVIANCE Mid Recover 1.3 — DVIANCE, Bruxelles.", small)
 
 
 # ------------------------------------------------------------------ page decoration

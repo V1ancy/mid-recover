@@ -193,6 +193,7 @@ public:
         int monitor = 0;   // 0 stereo, 1 mono check, 2 recovered only, 3 phantom centre only
         int mode = 0;      // 0 zero latency, 1 linear phase
         bool gainMatch = false;
+        bool singleBand = false;   // full spectrum: only the middle band's controls are used
     };
 
     std::atomic<float> meterIn[3], meterOut[3], meterAuto[3], meterGainMatchDb;
@@ -264,6 +265,7 @@ public:
             gr[b] = p.recover[b];
             gc[b] = std::pow (10.0, p.centerDb[b] / 20.0);
             gp[b] = std::pow (10.0, p.phantomDb[b] / 20.0) - 1.0;   // exactly 0 at 0 dB
+            if (p.singleBand && b != 1) { gw[b] = 1; gr[b] = 1; gc[b] = 1; gp[b] = 0; }
         }
         g.ksm = ksm; g.kenv = kenv; g.thr = p.thr;
         g.att = 1 - std::exp (-1 / (p.speedMs * 0.001 * sr));
@@ -272,7 +274,8 @@ public:
 
         neutral = true;
         for (int b = 0; b < 3; ++b)
-            if (p.width[b] != 1.0 || p.recover[b] > 1.0 || p.centerDb[b] != 0.0 || p.phantomDb[b] != 0.0 || p.autoOn[b])
+            if ((! p.singleBand || b == 1)
+                && (p.width[b] != 1.0 || p.recover[b] > 1.0 || p.centerDb[b] != 0.0 || p.phantomDb[b] != 0.0 || p.autoOn[b]))
                 neutral = false;
     }
 
@@ -309,9 +312,16 @@ public:
                 if (++hp >= H) { phantomFrame(); hp = 0; }
             }
 
-            band[0].run (lm, ls, gw[0], gr[0], gc[0], P.autoOn[0], g);
+            if (P.singleBand)
+            {
+                // full spectrum through the middle band (dry is already latency-aligned in both modes)
+                mm = (dryL + dryR) * 0.5; ms = (dryL - dryR) * 0.5;
+                lm = ls = hm = hs = 0;
+            }
+
+            band[0].run (lm, ls, gw[0], gr[0], gc[0], P.autoOn[0] && ! P.singleBand, g);
             band[1].run (mm, ms, gw[1], gr[1], gc[1], P.autoOn[1], g);
-            band[2].run (hm, hs, gw[2], gr[2], gc[2], P.autoOn[2], g);
+            band[2].run (hm, hs, gw[2], gr[2], gc[2], P.autoOn[2] && ! P.singleBand, g);
 
             const double dM = band[0].dm + band[1].dm + band[2].dm;
             const double dS = band[0].ds + band[1].ds + band[2].ds;
@@ -456,7 +466,8 @@ private:
         {
             const double mk = (k == 0 || k == h2) ? mask[(size_t) k]
                                                   : 0.25 * mask[(size_t) (k - 1)] + 0.5 * mask[(size_t) k] + 0.25 * mask[(size_t) (k + 1)];
-            const double gain = listen ? 1.0 : (wLo[(size_t) k] * gp[0] + wMi[(size_t) k] * gp[1] + wHi[(size_t) k] * gp[2]) * tw[(size_t) k];
+            const double gain = listen ? 1.0
+                              : (P.singleBand ? gp[1] : wLo[(size_t) k] * gp[0] + wMi[(size_t) k] * gp[1] + wHi[(size_t) k] * gp[2]) * tw[(size_t) k];
             cd y = gain * mk * midSpec[(size_t) k];
             if (k == 0 || k == h2) y = cd (y.real(), 0);
             Zs[(size_t) k] = y;

@@ -166,6 +166,29 @@ int main()
         check (e1 < 0.25 * e0 && e1 < 0.4, "Transient protect: attacks follow the sustained boost");
     }
 
+    // Single band: transparent at neutral (both modes), full-spectrum recovery
+    for (int mode = 0; mode < 2; ++mode)
+    {
+        Engine e; e.prepare (sr); Engine::Params p; p.mode = mode; p.singleBand = true;
+        p.width[0] = 0.2; p.centerDb[2] = 6;   // low/high settings must be ignored in single band
+        e.setParams (p);
+        auto l = L0, r = R0; run (e, l, r);
+        const int D = e.latency(); bool exact = true;
+        for (size_t i = (size_t) D; i < n; ++i)
+            if (l[i] != L0[i - (size_t) D] || r[i] != R0[i - (size_t) D]) { exact = false; break; }
+        check (exact, mode ? "Single band, Linear phase: neutral middle band is bit-identical"
+                           : "Single band, Zero latency: neutral middle band is bit-identical");
+
+        Engine e2; e2.prepare (sr); Engine::Params q; q.mode = mode; q.singleBand = true; q.width[1] = 0; q.recover[1] = 1;
+        e2.setParams (q);
+        std::vector<float> a (n), b (n);
+        for (size_t i = 0; i < n; ++i) { a[i] = nd (rng); b[i] = -a[i]; }
+        auto x = a; run (e2, a, b);
+        std::vector<float> mono (n); for (size_t i = 0; i < n; ++i) mono[i] = 0.5f * (a[i] + b[i]);
+        const double ratio = rms (mono, n / 2, n) / rms (x, n / 2, n);
+        check (ratio > 0.9 && ratio < 1.1, "Single band: anti-phase content recovered in mono");
+    }
+
     std::printf (fails ? "\n%d check(s) failed\n" : "\nall checks passed\n", fails);
     return fails ? 1 : 0;
 }

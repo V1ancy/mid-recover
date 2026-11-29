@@ -55,6 +55,8 @@ private:
     std::unique_ptr<ComboAtt> modeAtt, monitorAtt;
     juce::ToggleButton tipsBtn { "Tips" };
     std::unique_ptr<ButtonAtt> tipsAtt;
+    juce::ToggleButton singleBtn { "Single band" };
+    std::unique_ptr<ButtonAtt> singleAtt;
     juce::ToggleButton gainMatchBtn { "Gain match" };
     std::unique_ptr<ButtonAtt> gainMatchAtt;
     float gainMatchDb = 0;

@@ -51,6 +51,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MidRecoverProcessor::createL
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode", StringArray { "Zero latency", "Linear phase" }, 0));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "tips", 1 }, "Tips", true));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "gainmatch", 1 }, "Gain Match", false));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "single", 1 }, "Single Band", false));
     return layout;
 }
 
@@ -73,6 +74,7 @@ void MidRecoverProcessor::updateEngineParams()
     p.monitor = (int) v ("monitor");
     p.mode = (int) v ("mode");
     p.gainMatch = v ("gainmatch") > 0.5;
+    p.singleBand = v ("single") > 0.5;
     engine.setParams (p);
 
     if (engine.latency() != getLatencySamples())

@@ -90,6 +90,10 @@ MidRecoverEditor::MidRecoverEditor (MidRecoverProcessor& p)
     addAndMakeVisible (monitorBox);
     monitorAtt = std::make_unique<ComboAtt> (proc.apvts, "monitor", monitorBox);
 
+    singleBtn.setTooltip (fr ("Single band : désactive le multibande. Seule la bande centrale reste active et traite tout le spectre ; les bandes grave et aigu et les crossovers sont grisés."));
+    addAndMakeVisible (singleBtn);
+    singleAtt = std::make_unique<ButtonAtt> (proc.apvts, "single", singleBtn);
+
     gainMatchBtn.setTooltip (fr ("Gain match : compare lentement (sur quelques secondes) le niveau traité au niveau d'origine et compense la sortie, pour juger l'équilibre et non le volume. Reste exactement à 0 dB quand tout est au neutre."));
     addAndMakeVisible (gainMatchBtn);
     gainMatchAtt = std::make_unique<ButtonAtt> (proc.apvts, "gainmatch", gainMatchBtn);
@@ -202,6 +206,14 @@ void MidRecoverEditor::timerCallback()
     }
 
     gainMatchDb = proc.engine.meterGainMatchDb.load();
+
+    const bool single = param ("single") > 0.5f;
+    for (int b : { 0, 2 })
+    {
+        for (auto& k : bandKnobs[b]) { k.slider.setEnabled (! single); k.label.setEnabled (! single); k.slider.setAlpha (single ? 0.25f : 1.0f); k.label.setAlpha (single ? 0.25f : 1.0f); }
+        autoBtn[b].setEnabled (! single); autoBtn[b].setAlpha (single ? 0.25f : 1.0f);
+    }
+    for (int k = 0; k < 2; ++k) { globalKnobs[k].slider.setEnabled (! single); globalKnobs[k].slider.setAlpha (single ? 0.25f : 1.0f); globalKnobs[k].label.setAlpha (single ? 0.25f : 1.0f); }
     const float phantomAlpha = param ("mode") > 0.5f ? 1.0f : 0.35f;
     for (int b = 0; b < 3; ++b) { bandKnobs[b][3].slider.setAlpha (phantomAlpha); bandKnobs[b][3].label.setAlpha (phantomAlpha); }
     for (int k = 2; k <= 3; ++k) { globalKnobs[k].slider.setAlpha (phantomAlpha); globalKnobs[k].label.setAlpha (phantomAlpha); }
@@ -238,6 +250,8 @@ void MidRecoverEditor::resized()
     monitorBox.setBounds (header.removeFromRight (180));
     header.removeFromRight (10);
     modeBox.setBounds (header.removeFromRight (140));
+    header.removeFromRight (14);
+    singleBtn.setBounds (header.removeFromRight (120));
 
     tipsArea = area.removeFromBottom (126).withTrimmedBottom (10);
     area.removeFromBottom (8);
@@ -422,18 +436,20 @@ void MidRecoverEditor::drawTips (juce::Graphics& g, juce::Rectangle<int> r)
         g.drawText (s, r.removeFromTop (19), juce::Justification::centredLeft);
     };
 
-    int db = 0;
-    for (int b = 1; b < 3; ++b) if (meterIn[b] < meterIn[db]) db = b;
+    const bool single = param ("single") > 0.5f;
+    int db = single ? 1 : 0;
+    if (! single) for (int b = 1; b < 3; ++b) if (meterIn[b] < meterIn[db]) db = b;
     const float ci = meterIn[db];
     const float thr = param ("thr");
     const juce::String ciTxt = juce::String (ci, 2);
+    const juce::String dName = single ? fr ("Spectre complet") : fr (bandFr[db]);
 
-    line (fr ("Diagnostic de la bande la moins compatible mono — survole un réglage pour son aide."), amber);
+    line (single ? fr ("Diagnostic en single band — survole un réglage pour son aide.") : fr ("Diagnostic de la bande la moins compatible mono — survole un réglage pour son aide."), amber);
     if (ci < 0)
-        line (fr (bandFr[db]) + fr (" : corrélation négative (") + ciTxt + fr ("), contenu en opposition de phase. Essaie Width 30-60 % avec Recover 100 %, ou coche Guard."), textCol);
+        line (dName + fr (" : corrélation négative (") + ciTxt + fr ("), contenu en opposition de phase. Essaie Width 30-60 % avec Recover 100 %, ou coche Guard."), textCol);
     else if (ci < thr)
-        line (fr (bandFr[db]) + fr (" : corrélation faible (") + ciTxt + fr ("), risque de perte en mono. Coche Guard (tolérance Équilibré), ou Width 70-90 %."), textCol);
-    else if (meterIn[0] < 0.9f)
+        line (dName + fr (" : corrélation faible (") + ciTxt + fr ("), risque de perte en mono. Coche Guard (tolérance Équilibré), ou Width 70-90 %."), textCol);
+    else if (! single && meterIn[0] < 0.9f)
         line (fr ("Grave encore large (") + juce::String (meterIn[0], 2) + fr (") : un grave mono (Width 0-20 %) rend le bas plus solide et compatible vinyle."), textCol);
     else
         line (fr ("Toutes les bandes sont compatibles mono, rien à corriger."), textCol);
@@ -441,14 +457,14 @@ void MidRecoverEditor::drawTips (juce::Graphics& g, juce::Rectangle<int> r)
     {
         int gb = -1; bool anyGuard = false;
         for (int b = 0; b < 3; ++b)
-            if (param (juce::String ("auto_") + bandId[b]) > 0.5f)
+            if ((! single || b == 1) && param (juce::String ("auto_") + bandId[b]) > 0.5f)
             {
                 anyGuard = true;
                 if (gb < 0 || meterAuto[b] > meterAuto[gb]) gb = b;
             }
         const juce::Colour gc = amber.brighter (0.2f);
         if (gb >= 0 && meterAuto[gb] > 0.01f)
-            line (fr (bandFr[gb]) + fr (" : Guard rétrécit de ") + juce::String (juce::roundToInt (meterAuto[gb] * 100))
+            line ((single ? fr ("Spectre complet") : fr (bandFr[gb])) + fr (" : Guard rétrécit de ") + juce::String (juce::roundToInt (meterAuto[gb] * 100))
                   + fr (" % pour tenir la tolérance ") + toleranceName() + ".", gc);
         else if (anyGuard)
             line (fr ("Mono Guard actif (tolérance ") + toleranceName() + fr (", réaction ") + fr (reacName[juce::jlimit (0, 2, (int) param ("reaction"))])
@@ -481,7 +497,15 @@ void MidRecoverEditor::paint (juce::Graphics& g)
     const char* sectionName[2] = { "IMAGE", "CENTRE" };
     for (int b = 0; b < 3; ++b)
     {
-        drawPanel (g, bandPanel[b], bandTitle[b], bandRange (b));
+        const bool single = param ("single") > 0.5f;
+        if (single && b != 1)
+        {
+            drawPanel (g, bandPanel[b], bandTitle[b], fr ("inactif en single band"));
+            g.setColour (bg.withAlpha (0.55f));
+            g.fillRoundedRectangle (bandPanel[b].toFloat(), 8.0f);
+            continue;
+        }
+        drawPanel (g, bandPanel[b], single ? juce::String ("FULL") : juce::String (bandTitle[b]), single ? fr ("spectre complet") : bandRange (b));
         for (int r = 0; r < 2; ++r)
         {
             auto sec = bandSection[b][r];
