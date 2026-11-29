@@ -87,20 +87,26 @@ class MidRecoverEditor : public juce::AudioProcessorEditor
 public:
     explicit MidRecoverEditor (MidRecoverProcessor& p) : AudioProcessorEditor (&p), proc (p), view (p)
     {
+        // read the saved scale first: setResizeLimits() triggers a resize to the minimum size,
+        // which must not overwrite it (this used to open the editor at 60 %)
+        const float scale = juce::jlimit (0.6f, 1.6f, proc.uiScale);
         addAndMakeVisible (view);
         setResizable (true, true);
         setResizeLimits ((int) (MidRecoverView::baseW * 0.6f), (int) (MidRecoverView::baseH * 0.6f),
                          (int) (MidRecoverView::baseW * 1.6f), (int) (MidRecoverView::baseH * 1.6f));
         if (auto* c = getConstrainer()) c->setFixedAspectRatio ((double) MidRecoverView::baseW / MidRecoverView::baseH);
-        setSize ((int) (MidRecoverView::baseW * proc.uiScale), (int) (MidRecoverView::baseH * proc.uiScale));
+        setSize ((int) std::round (MidRecoverView::baseW * scale), (int) std::round (MidRecoverView::baseH * scale));
+        ready = true;
     }
 
     void resized() override
     {
         const float s = (float) getWidth() / (float) MidRecoverView::baseW;
         view.setTransform (juce::AffineTransform::scale (s));
-        proc.uiScale = s;
+        if (ready) proc.uiScale = s;
     }
+
+    bool ready = false;
 
     MidRecoverProcessor& proc;
     MidRecoverView view;

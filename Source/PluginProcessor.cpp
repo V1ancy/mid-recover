@@ -112,7 +112,8 @@ void MidRecoverProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
 void MidRecoverProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     auto state = apvts.copyState();
-    state.setProperty ("uiScale", uiScale, nullptr);
+    state.setProperty ("editorScale", uiScale, nullptr);
+    state.removeProperty ("uiScale", nullptr);
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, dest);
 }
@@ -200,7 +201,7 @@ void MidRecoverProcessor::setStateInformation (const void* data, int size)
         if (xml->hasTagName (apvts.state.getType()))
         {
             auto state = juce::ValueTree::fromXml (*xml);
-            uiScale = juce::jlimit (0.6f, 1.6f, (float) (double) state.getProperty ("uiScale", 1.0));
+            uiScale = juce::jlimit (0.6f, 1.6f, (float) (double) state.getProperty ("editorScale", 1.0));   // old "uiScale" key held the buggy 60 %
             apvts.replaceState (state);
         }
 }
