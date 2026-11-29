@@ -55,6 +55,10 @@ private:
     std::unique_ptr<ComboAtt> modeAtt, monitorAtt;
     juce::ToggleButton tipsBtn { "Tips" };
     std::unique_ptr<ButtonAtt> tipsAtt;
+    juce::ToggleButton gainMatchBtn { "Gain match" };
+    std::unique_ptr<ButtonAtt> gainMatchAtt;
+    float gainMatchDb = 0;
+    juce::Rectangle<int> gainMatchText;
     std::unique_ptr<juce::TooltipWindow> tooltipWindow;
 
     float meterIn[3] { 1, 1, 1 }, meterOut[3] { 1, 1, 1 }, meterAuto[3] {};

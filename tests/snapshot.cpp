@@ -13,7 +13,9 @@ int main (int argc, char** argv)
     p->prepareToPlay (48000, 512);
     if (argc > 2) { auto& ap = static_cast<MidRecoverProcessor*> (p.get())->apvts;
         for (auto id : { "auto_mid", "auto_high" }) ap.getParameter (id)->setValueNotifyingHost (1.0f);
-        ap.getParameter ("reaction")->setValueNotifyingHost (1.0f); }
+        ap.getParameter ("reaction")->setValueNotifyingHost (1.0f);
+        ap.getParameter ("gainmatch")->setValueNotifyingHost (1.0f);
+        ap.getParameter ("recover_low")->setValueNotifyingHost (ap.getParameter ("recover_low")->convertTo0to1 (150.0f)); }
     // anti-phase noise with a centre component in the highs
     juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi; juce::Random rnd (3);
     for (int blk = 0; blk < 400; ++blk) {

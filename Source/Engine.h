@@ -165,7 +165,9 @@ struct Band
         const double al = std::clamp (ems / (em + 1e-12), -1.0, 1.0);
         double sp = s - al * m;
         for (auto& a : ap) sp = a (sp);
-        const double inj = rs * std::max (0.0, 1 - we) * sp;
+        // up to 100 %: fold back the side removed by Width / Mono Guard.
+        // above 100 %: extra mono reinforcement of the cancelling part, even at full width.
+        const double inj = (std::min (rs, 1.0) * std::max (0.0, 1 - we) + std::max (0.0, rs - 1.0)) * sp;
 
         dm = (cs - 1) * m + inj;
         ds = (we - 1) * s;
@@ -190,13 +192,15 @@ public:
         double thr = 0.3, speedMs = 80, outDb = 0, focus = 4;
         int monitor = 0;   // 0 stereo, 1 mono check, 2 recovered only, 3 phantom centre only
         int mode = 0;      // 0 zero latency, 1 linear phase
+        bool gainMatch = false;
     };
 
-    std::atomic<float> meterIn[3], meterOut[3], meterAuto[3];
+    std::atomic<float> meterIn[3], meterOut[3], meterAuto[3], meterGainMatchDb;
 
     Engine()
     {
         for (int b = 0; b < 3; ++b) { meterIn[b] = 1; meterOut[b] = 1; meterAuto[b] = 0; }
+        meterGainMatchDb = 0;
     }
 
     void prepare (double sampleRate)
@@ -227,6 +231,9 @@ public:
         psc = 0.5 / Ns;                       // unscaled ifft (1/N) * Hann overlap sum at 75 % (1/2)
         psa = std::exp (-H / (0.06 * sr));    // 60 ms spectral smoothing
 
+        kgm  = 1 - std::exp (-1 / (3.0 * sr));   // gain match: 3 s loudness averaging
+        kgs  = 1 - std::exp (-1 / (0.3 * sr));   // gain match: gain glide
+        gmIn = gmOut = 0; gm = 1;
         ksm  = 1 - std::exp (-1 / (0.02 * sr));
         kenv = 1 - std::exp (-1 / (0.05 * sr));
 
@@ -260,6 +267,11 @@ public:
         g.att = 1 - std::exp (-1 / (p.speedMs * 0.001 * sr));
         g.rel = 1 - std::exp (-1 / (p.speedMs * 0.004 * sr));
         og = std::pow (10.0, p.outDb / 20.0);
+
+        neutral = true;
+        for (int b = 0; b < 3; ++b)
+            if (p.width[b] != 1.0 || p.recover[b] > 1.0 || p.centerDb[b] != 0.0 || p.phantomDb[b] != 0.0 || p.autoOn[b])
+                neutral = false;
     }
 
     int latency() const { return P.mode == 1 ? D : 0; }
@@ -305,6 +317,16 @@ public:
             double oL = dryL + dM + dS + pcd;
             double oR = dryR + dM - dS + pcd;
 
+            // gain match: slow loudness comparison processed vs dry (latency-aligned)
+            gmIn  += (dryL * dryL + dryR * dryR - gmIn) * kgm;
+            gmOut += (oL * oL + oR * oR - gmOut) * kgm;
+            double target = 1.0;
+            if (P.gainMatch && ! neutral)
+                target = (gmIn > 1e-10 && gmOut > 1e-10) ? std::clamp (std::sqrt (gmIn / gmOut), 0.25, 4.0) : gm;
+            gm += (target - gm) * kgs;
+            if (std::abs (target - gm) < 1e-7) gm = target;   // lands exactly on 1 at neutral
+            if (gm != 1.0 && P.monitor <= 1) { oL *= gm; oR *= gm; }
+
             if (P.monitor == 1) { oL = (oL + oR) * 0.5; oR = oL; }
             else if (P.monitor == 2) { oL = band[0].dl + band[1].dl + band[2].dl; oR = oL; }
             else if (P.monitor == 3) { oL = pcd; oR = pcd; }
@@ -319,6 +341,7 @@ public:
             meterOut[b] = (float) band[b].co;
             meterAuto[b] = (float) (1 - band[b].aw);
         }
+        meterGainMatchDb = (float) (20.0 * std::log10 (gm));
     }
 
 private:
@@ -431,6 +454,8 @@ private:
     int N = 8192, L = 4095, c = 2047, Ns = 4096, H = 1024, B = 2049, D = 4096;
     int pos = 0, dpos = 0, hp = 0, lastMode = -1;
     double lf1 = -1, lf2 = -1, ff2 = 2500, ksm = 0, kenv = 0, psc = 0, psa = 0, og = 1;
+    double kgm = 0, kgs = 0, gmIn = 0, gmOut = 0, gm = 1;
+    bool neutral = true;
     double gw[3] { 1, 1, 1 }, gr[3] { 1, 1, 1 }, gc[3] { 1, 1, 1 }, gp[3] {};
     Params P;
     Globals g {};

@@ -91,6 +91,45 @@ int main()
         check (std::abs (20 * std::log10 (g2)) < 0.05, "Phantom centre: side source untouched");
     }
 
+    // Recover 200 % at full width: anti-phase content becomes audible in mono
+    {
+        Engine e; e.prepare (sr); Engine::Params p;
+        for (int b = 0; b < 3; ++b) p.recover[b] = 2;
+        e.setParams (p);
+        std::vector<float> l (n), r (n);
+        for (size_t i = 0; i < n; ++i) { l[i] = nd (rng); r[i] = -l[i]; }
+        auto x = l; run (e, l, r);
+        std::vector<float> mono (n); for (size_t i = 0; i < n; ++i) mono[i] = 0.5f * (l[i] + r[i]);
+        const double ratio = rms (mono, n / 2, n) / rms (x, n / 2, n);
+        std::printf ("      Recover 200 %%, Width 100 %%: anti-phase mono level %.2f dB\n", 20 * std::log10 (ratio));
+        check (ratio > 0.9 && ratio < 1.1, "Recover > 100 %: mono reinforcement at full width");
+    }
+
+    // Gain match: Center +6 dB on a centre-heavy mix keeps the overall level
+    {
+        Engine e; e.prepare (sr); Engine::Params p; p.gainMatch = true;
+        for (int b = 0; b < 3; ++b) p.centerDb[b] = 6;
+        e.setParams (p);
+        const size_t n2 = 12 * 48000;
+        std::vector<float> l (n2), r (n2);
+        for (size_t i = 0; i < n2; ++i) { float a = nd (rng), b = nd (rng); l[i] = a + 0.5f * b; r[i] = a - 0.5f * b; }
+        auto x = l, y = r; run (e, l, r);
+        double pi = 0, po = 0;
+        for (size_t i = n2 - 48000 * 3; i < n2; ++i) { pi += x[i] * x[i] + y[i] * y[i]; po += l[i] * l[i] + r[i] * r[i]; }
+        const double d = 10 * std::log10 (po / pi);
+        std::printf ("      Gain match with Center +6 dB: level change %+.2f dB\n", d);
+        check (std::abs (d) < 0.3, "Gain match: overall level preserved");
+
+        // back to neutral with gain match on -> exactly transparent again
+        Engine::Params q; q.gainMatch = true; e.setParams (q);
+        std::vector<float> l2 (n2), r2 (n2);
+        for (size_t i = 0; i < n2; ++i) { l2[i] = nd (rng); r2[i] = nd (rng); }
+        auto x2 = l2, y2 = r2; run (e, l2, r2);
+        bool exact = true;
+        for (size_t i = n2 / 2; i < n2; ++i) if (l2[i] != x2[i] || r2[i] != y2[i]) { exact = false; break; }
+        check (exact, "Gain match on, controls back to neutral: bit-identical again");
+    }
+
     std::printf (fails ? "\n%d check(s) failed\n" : "\nall checks passed\n", fails);
     return fails ? 1 : 0;
 }

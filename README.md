@@ -1,7 +1,7 @@
 # DVIANCE Mid Recover
 
 Plugin M/S 3 bandes pour restaurer du mid sur des sources trop larges et sécuriser la compatibilité mono.
-Width / Recover / Center / Phantom center par bande, Auto phase recovery, modes Zero latency
+Width / Recover (jusqu'à 200 %) / Center / Phantom center par bande, Mono Guard, Gain match, modes Zero latency
 (transparent au bit près au neutre) et Linear phase (FIR + phantom center, latence déclarée au DAW), Tips.
 
 ## Compiler
@@ -18,4 +18,6 @@ puis, le plugin n'étant pas signé : `xattr -dr com.apple.quarantine ~/Library/
 ## Tests du moteur
 `c++ -O2 -std=c++17 -ISource tests/engine_test.cpp -o engine_test && ./engine_test`
 
-La version JSFX d'origine est dans `jsfx/`.
+Manuel : `docs/DVIANCE_MidRecover_Manuel.pdf` (aussi inclus dans les artifacts de chaque build).
+
+La version JSFX d'origine est dans `jsfx/` (sans Recover > 100 % ni Gain match).

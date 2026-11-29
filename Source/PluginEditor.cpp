@@ -32,7 +32,7 @@ MidRecoverEditor::MidRecoverEditor (MidRecoverProcessor& p)
     const char* knobTitle[4] = { "Width", "Recover", "Center", "Phantom" };
     const char* knobTip[4] = {
         "Largeur de la bande. Sous 100 %, le Side est réduit ; au-dessus, la bande est élargie.",
-        "Part du Side retiré par Width qui est repliée dans le Mid. Seul ce qui s'annulerait vraiment en mono est récupéré : une source pannée ne prend pas de niveau.",
+        "Jusqu'à 100 % : replie dans le Mid le Side retiré par Width ou Guard. Au-delà (jusqu'à 200 %) : renforce en mono ce qui s'y annule, même à Width 100 %. Une source simplement pannée ne prend jamais de niveau.",
         "Gain du Mid de la bande, façon Waves Center : avance ou recule ce qui est commun aux deux canaux.",
         "Gain du centre fantôme : ne touche que ce qui arrive au même niveau et en phase des deux côtés (voix, kick, snare, basse). Actif en mode Linear phase. Mastering : 0,3 à 1,5 dB."
     };
@@ -88,6 +88,10 @@ MidRecoverEditor::MidRecoverEditor (MidRecoverProcessor& p)
     monitorBox.setTooltip (fr ("Mono check : somme mono. Recovered only : n'écoute que ce que Recover réinjecte. Phantom center only : écoute le centre extrait (mode Linear phase)."));
     addAndMakeVisible (monitorBox);
     monitorAtt = std::make_unique<ComboAtt> (proc.apvts, "monitor", monitorBox);
+
+    gainMatchBtn.setTooltip (fr ("Gain match : compare lentement (sur quelques secondes) le niveau traité au niveau d'origine et compense la sortie, pour juger l'équilibre et non le volume. Reste exactement à 0 dB quand tout est au neutre."));
+    addAndMakeVisible (gainMatchBtn);
+    gainMatchAtt = std::make_unique<ButtonAtt> (proc.apvts, "gainmatch", gainMatchBtn);
 
     tipsBtn.setTooltip (fr ("Affiche les info-bulles et le panneau de diagnostic."));
     addAndMakeVisible (tipsBtn);
@@ -196,6 +200,7 @@ void MidRecoverEditor::timerCallback()
         meterAuto[b] = proc.engine.meterAuto[b].load();
     }
 
+    gainMatchDb = proc.engine.meterGainMatchDb.load();
     const float phantomAlpha = param ("mode") > 0.5f ? 1.0f : 0.35f;
     for (int b = 0; b < 3; ++b) { bandKnobs[b][3].slider.setAlpha (phantomAlpha); bandKnobs[b][3].label.setAlpha (phantomAlpha); }
     globalKnobs[2].slider.setAlpha (phantomAlpha); globalKnobs[2].label.setAlpha (phantomAlpha);
@@ -273,8 +278,8 @@ void MidRecoverEditor::resized()
     // ---- global panel: Crossover (2) | Mono Guard (3) | Phantom (1) | Sortie (1)
     auto g = globalPanel.reduced (14, 8);
     g.removeFromTop (22);
-    const int unit = (g.getWidth() - 3 * gap) / 7;
-    const int span[4] = { 2, 3, 1, 1 };
+    const int unit = (g.getWidth() - 3 * gap) / 8;
+    const int span[4] = { 2, 3, 1, 2 };
     int knob = 0;
     for (int grp = 0; grp < 4; ++grp)
     {
@@ -294,6 +299,18 @@ void MidRecoverEditor::resized()
                     (r == 0 ? tolBtn[i] : reacBtn[i]).setBounds (row.removeFromLeft (bw).reduced (2, 0));
                 cell.removeFromTop (6);
             }
+            continue;
+        }
+        if (grp == 3)
+        {
+            auto c = cell.removeFromLeft (unit).reduced (6, 0);
+            globalKnobs[knob].label.setBounds (c.removeFromTop (15));
+            globalKnobs[knob].slider.setBounds (c);
+            ++knob;
+            auto side = cell.reduced (4, 0);
+            side.removeFromTop (22);
+            gainMatchBtn.setBounds (side.removeFromTop (26));
+            gainMatchText = side.removeFromTop (20);
             continue;
         }
         for (int k = 0; k < span[grp]; ++k, ++knob)
@@ -491,6 +508,12 @@ void MidRecoverEditor::paint (juce::Graphics& g)
     g.setColour (textCol);
     g.drawText (fr ("Tolérance"), guardRow[0].withWidth (76), juce::Justification::centredLeft);
     g.drawText (fr ("Réaction"), guardRow[1].withWidth (76), juce::Justification::centredLeft);
+    if (param ("gainmatch") > 0.5f)
+    {
+        g.setColour (std::abs (gainMatchDb) > 0.05f ? amber : dim);
+        g.setFont (juce::FontOptions (12.0f));
+        g.drawText (juce::String (gainMatchDb, 1).replaceCharacter ('.', ',') + " dB", gainMatchText.withTrimmedLeft (4), juce::Justification::centredLeft);
+    }
     if (toleranceName() == fr ("Perso"))
     {
         g.setColour (amber);

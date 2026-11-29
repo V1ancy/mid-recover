@@ -35,7 +35,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MidRecoverProcessor::createL
     {
         const String n (bandName[b]);
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pid ("width", b), 1 }, n + " Width", NormalisableRange<float> (0, 200, 1), 100.0f, pct));
-        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pid ("recover", b), 1 }, n + " Recover", NormalisableRange<float> (0, 100, 1), 100.0f, pct));
+        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pid ("recover", b), 1 }, n + " Recover", NormalisableRange<float> (0, 200, 1), 100.0f, pct));
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pid ("center", b), 1 }, n + " Center", NormalisableRange<float> (-12, 12, 0.1f), 0.0f, db));
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pid ("phantom", b), 1 }, n + " Phantom Center", NormalisableRange<float> (-6, 6, 0.05f), 0.0f, db));
         layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid ("auto", b), 1 }, n + " Mono Guard", false));
@@ -49,6 +49,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MidRecoverProcessor::createL
                                                         StringArray { "Stereo", "Mono check", "Recovered only", "Phantom center only" }, 0));
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode", StringArray { "Zero latency", "Linear phase" }, 0));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "tips", 1 }, "Tips", true));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "gainmatch", 1 }, "Gain Match", false));
     return layout;
 }
 
@@ -69,6 +70,7 @@ void MidRecoverProcessor::updateEngineParams()
     p.thr = v ("thr"); p.speedMs = reactionMs[juce::jlimit (0, 2, (int) v ("reaction"))]; p.focus = v ("focus"); p.outDb = v ("out");
     p.monitor = (int) v ("monitor");
     p.mode = (int) v ("mode");
+    p.gainMatch = v ("gainmatch") > 0.5;
     engine.setParams (p);
 
     if (engine.latency() != getLatencySamples())

@@ -38,4 +38,5 @@ jobs:
           path: |
             build/MidRecover_artefacts/Release/VST3
             build/MidRecover_artefacts/Release/AU
+            docs/DVIANCE_MidRecover_Manuel.pdf
           if-no-files-found: error
