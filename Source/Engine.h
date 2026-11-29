@@ -1,0 +1,443 @@
+// DVIANCE Mid Recover - DSP engine (no framework dependency)
+//
+// Architecture "null at neutral": the dry L/R signal is never filtered.
+// Every processing stage only ADDS a correction (gain - 1) * component,
+// so with every control at neutral the output is bit-identical to the input
+// (delayed by the reported latency in Linear phase mode).
+#pragma once
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <complex>
+#include <vector>
+
+namespace dmr
+{
+using cd = std::complex<double>;
+constexpr double kPi = 3.14159265358979323846;
+
+// ---------------------------------------------------------------- FFT (radix-2, unscaled inverse)
+class FFT
+{
+public:
+    void init (int size)
+    {
+        n = size;
+        int lg = 0;
+        while ((1 << lg) < n) ++lg;
+        rev.resize ((size_t) n);
+        for (int i = 0; i < n; ++i)
+        {
+            int r = 0;
+            for (int b = 0; b < lg; ++b)
+                if (i & (1 << b)) r |= 1 << (lg - 1 - b);
+            rev[(size_t) i] = r;
+        }
+        tw.resize ((size_t) n / 2);
+        for (int i = 0; i < n / 2; ++i)
+            tw[(size_t) i] = std::polar (1.0, -2.0 * kPi * i / n);
+    }
+
+    void run (cd* a, bool inverse) const
+    {
+        for (int i = 0; i < n; ++i)
+            if (i < rev[(size_t) i]) std::swap (a[i], a[rev[(size_t) i]]);
+
+        for (int len = 2; len <= n; len <<= 1)
+        {
+            const int half = len / 2, step = n / len;
+            for (int i = 0; i < n; i += len)
+                for (int j = 0; j < half; ++j)
+                {
+                    cd w = tw[(size_t) (j * step)];
+                    if (inverse) w = std::conj (w);
+                    const cd u = a[i + j], v = a[i + j + half] * w;
+                    a[i + j] = u + v;
+                    a[i + j + half] = u - v;
+                }
+        }
+    }
+
+private:
+    int n = 0;
+    std::vector<int> rev;
+    std::vector<cd> tw;
+};
+
+// ---------------------------------------------------------------- small filters
+struct Biquad
+{
+    double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
+
+    void lowpass (double f, double q, double sr)
+    {
+        const double w = 2 * kPi * f / sr, cs = std::cos (w), al = std::sin (w) / (2 * q), a0 = 1 + al;
+        b0 = (1 - cs) * 0.5 / a0; b1 = (1 - cs) / a0; b2 = b0; a1 = -2 * cs / a0; a2 = (1 - al) / a0;
+    }
+    double operator() (double x)
+    {
+        const double y = b0 * x + z1;
+        z1 = b1 * x - a1 * y + z2;
+        z2 = b2 * x - a2 * y;
+        return y;
+    }
+    void reset() { z1 = z2 = 0; }
+};
+
+struct Allpass2
+{
+    double c = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    void set (double a) { c = a * a; }
+    double operator() (double x)
+    {
+        const double y = c * (x + y2) - x2;
+        x2 = x1; x1 = x; y2 = y1; y1 = y;
+        return y;
+    }
+    void reset() { x1 = x2 = y1 = y2 = 0; }
+};
+
+// zero-latency complementary crossover: lo + mi + hi == input exactly
+struct ComplementaryXO
+{
+    Biquad l, h;
+    double lo = 0, mi = 0, hi = 0;
+    void set (double f1, double f2, double sr) { l.lowpass (f1, std::sqrt (0.5), sr); h.lowpass (f2, std::sqrt (0.5), sr); }
+    void run (double x) { lo = l (x); const double r = x - lo; mi = h (r); hi = r - mi; }
+    void reset() { l.reset(); h.reset(); lo = mi = hi = 0; }
+};
+
+struct Globals { double ksm, kenv, att, rel, thr; };
+
+// ---------------------------------------------------------------- one band of M/S processing
+struct Band
+{
+    double em = 0, es = 0, ems = 0, om = 0, os = 0;
+    double aw = 1, ws = 1, rs = 1, cs = 1, ci = 1, co = 1;
+    double dm = 0, ds = 0, dl = 0;
+    Allpass2 ap[4];
+
+    Band()
+    {
+        const double k[4] = { 0.4021921162426, 0.8561710882420, 0.9722909545651, 0.9952884791278 };
+        for (int i = 0; i < 4; ++i) ap[i].set (k[i]);
+    }
+
+    void reset()
+    {
+        em = es = ems = om = os = 0;
+        aw = ws = rs = cs = 1; ci = co = 1; dm = ds = dl = 0;
+        for (auto& a : ap) a.reset();
+    }
+
+    static void smooth (double& v, double target, double k)
+    {
+        v += (target - v) * k;
+        if (std::abs (target - v) < 1e-6) v = target;   // lands exactly on target -> exact null
+    }
+
+    void run (double m, double s, double wt, double rt, double ct, bool autoOn, const Globals& g)
+    {
+        smooth (ws, wt, g.ksm); smooth (rs, rt, g.ksm); smooth (cs, ct, g.ksm);
+
+        em  += (m * m - em) * g.kenv;
+        es  += (s * s - es) * g.kenv;
+        ems += (m * s - ems) * g.kenv;
+        ci = (em - es) / (em + es + 1e-12);
+
+        // auto phase recovery: narrows (and folds back) while output correlation < target
+        if (autoOn && em + es > 1e-9)
+        {
+            if (co < g.thr) aw -= aw * g.att;
+            else if (co > g.thr + 0.05) aw += (1 - aw) * g.rel;
+        }
+        else
+        {
+            aw += (1 - aw) * g.rel;
+            if (1 - aw < 1e-6) aw = 1;
+        }
+
+        const double we = ws * aw;
+
+        // only the part of the side NOT correlated with the mid really vanishes in mono:
+        // that part is recovered, decorrelated, into the mid.
+        const double al = std::clamp (ems / (em + 1e-12), -1.0, 1.0);
+        double sp = s - al * m;
+        for (auto& a : ap) sp = a (sp);
+        const double inj = rs * std::max (0.0, 1 - we) * sp;
+
+        dm = (cs - 1) * m + inj;
+        ds = (we - 1) * s;
+        dl = inj;
+
+        const double mo = m + dm, so = s + ds;
+        om += (mo * mo - om) * g.kenv;
+        os += (so * so - os) * g.kenv;
+        co = (om - os) / (om + os + 1e-12);
+    }
+};
+
+// ---------------------------------------------------------------- engine
+class Engine
+{
+public:
+    struct Params
+    {
+        double f1 = 180, f2 = 2500;
+        double width[3] { 1, 1, 1 }, recover[3] { 1, 1, 1 }, centerDb[3] {}, phantomDb[3] {};
+        bool autoOn[3] {};
+        double thr = 0.3, speedMs = 80, outDb = 0, focus = 4;
+        int monitor = 0;   // 0 stereo, 1 mono check, 2 recovered only, 3 phantom centre only
+        int mode = 0;      // 0 zero latency, 1 linear phase
+    };
+
+    std::atomic<float> meterIn[3], meterOut[3], meterAuto[3];
+
+    Engine()
+    {
+        for (int b = 0; b < 3; ++b) { meterIn[b] = 1; meterOut[b] = 1; meterAuto[b] = 0; }
+    }
+
+    void prepare (double sampleRate)
+    {
+        sr = sampleRate;
+        const int mult = sr > 100000 ? 4 : sr > 50000 ? 2 : 1;
+        N  = 8192 * mult;     // FIR engine FFT size
+        L  = 4096 * mult - 1; // FIR length (odd, symmetric)
+        c  = (L - 1) / 2;     // FIR centre
+        Ns = 4096 * mult;     // STFT size (phantom centre)
+        H  = Ns / 4;          // hop, 75 % overlap
+        B  = Ns - c;          // block size so that FIR latency == STFT latency
+        D  = B + c;           // total latency in Linear phase mode (== Ns)
+
+        fftN.init (N); fftS.init (Ns);
+        for (auto& k : K) k.assign ((size_t) N, 0.0);
+        for (auto& a : A) a.assign ((size_t) N, 0.0);
+        W.assign ((size_t) N, 0.0); T.assign ((size_t) N, 0.0);
+        inM.assign ((size_t) B, 0.0); inS.assign ((size_t) B, 0.0);
+        dlyL.assign ((size_t) D, 0.0); dlyR.assign ((size_t) D, 0.0);
+
+        const size_t nb = (size_t) Ns / 2 + 1;
+        Zs.assign ((size_t) Ns, 0.0); stL.assign ((size_t) Ns, 0.0); stR.assign ((size_t) Ns, 0.0); acc.assign ((size_t) Ns, 0.0);
+        pLL.assign (nb, 0.0); pRR.assign (nb, 0.0); pLR.assign (nb, 0.0); mask.assign (nb, 0.0); midSpec.assign (nb, 0.0);
+        wLo.assign (nb, 0.0); wMi.assign (nb, 0.0); wHi.assign (nb, 0.0);
+        win.resize ((size_t) Ns);
+        for (int i = 0; i < Ns; ++i) win[(size_t) i] = std::sqrt (0.5 - 0.5 * std::cos (2 * kPi * i / Ns));
+        psc = 0.5 / Ns;                       // unscaled ifft (1/N) * Hann overlap sum at 75 % (1/2)
+        psa = std::exp (-H / (0.06 * sr));    // 60 ms spectral smoothing
+
+        ksm  = 1 - std::exp (-1 / (0.02 * sr));
+        kenv = 1 - std::exp (-1 / (0.05 * sr));
+
+        for (auto& b : band) b.reset();
+        xM.reset(); xS.reset();
+        lastMode = -1; lf1 = lf2 = -1;
+        resetLinear();
+    }
+
+    void setParams (const Params& p)
+    {
+        P = p;
+        ff2 = std::max (p.f2, p.f1 * 2);
+        xM.set (p.f1, ff2, sr); xS.set (p.f1, ff2, sr);
+
+        if (p.mode != lastMode) { resetLinear(); lf1 = -1; lastMode = p.mode; }
+        if (p.mode == 1 && (std::abs (p.f1 - lf1) > 0.01 || std::abs (ff2 - lf2) > 0.01))
+        {
+            designKernels(); designWeights();
+            lf1 = p.f1; lf2 = ff2;
+        }
+
+        for (int b = 0; b < 3; ++b)
+        {
+            gw[b] = p.width[b];
+            gr[b] = p.recover[b];
+            gc[b] = std::pow (10.0, p.centerDb[b] / 20.0);
+            gp[b] = std::pow (10.0, p.phantomDb[b] / 20.0) - 1.0;   // exactly 0 at 0 dB
+        }
+        g.ksm = ksm; g.kenv = kenv; g.thr = p.thr;
+        g.att = 1 - std::exp (-1 / (p.speedMs * 0.001 * sr));
+        g.rel = 1 - std::exp (-1 / (p.speedMs * 0.004 * sr));
+        og = std::pow (10.0, p.outDb / 20.0);
+    }
+
+    int latency() const { return P.mode == 1 ? D : 0; }
+
+    void process (float* left, float* right, int numSamples)
+    {
+        for (int t = 0; t < numSamples; ++t)
+        {
+            const double inL = left[t], inR = right[t];
+            const double m = (inL + inR) * 0.5, s = (inL - inR) * 0.5;
+            double lm, ls, mm, ms, hm, hs, dryL, dryR, pcd = 0;
+
+            if (P.mode == 0)
+            {
+                xM.run (m); xS.run (s);
+                lm = xM.lo; mm = xM.mi; hm = xM.hi;
+                ls = xS.lo; ms = xS.mi; hs = xS.hi;
+                dryL = inL; dryR = inR;
+            }
+            else
+            {
+                inM[(size_t) pos] = m; inS[(size_t) pos] = s;
+                lm = A[0][(size_t) pos].real(); ls = A[0][(size_t) pos].imag();
+                mm = A[1][(size_t) pos].real(); ms = A[1][(size_t) pos].imag();
+                hm = A[2][(size_t) pos].real(); hs = A[2][(size_t) pos].imag();
+                dryL = dlyL[(size_t) dpos]; dryR = dlyR[(size_t) dpos];
+                dlyL[(size_t) dpos] = inL; dlyR[(size_t) dpos] = inR;
+                if (++dpos >= D) dpos = 0;
+                if (++pos >= B) { linearBlock(); pos = 0; }
+
+                stL[(size_t) (Ns - H + hp)] = inL; stR[(size_t) (Ns - H + hp)] = inR;
+                pcd = acc[(size_t) hp];
+                if (++hp >= H) { phantomFrame(); hp = 0; }
+            }
+
+            band[0].run (lm, ls, gw[0], gr[0], gc[0], P.autoOn[0], g);
+            band[1].run (mm, ms, gw[1], gr[1], gc[1], P.autoOn[1], g);
+            band[2].run (hm, hs, gw[2], gr[2], gc[2], P.autoOn[2], g);
+
+            const double dM = band[0].dm + band[1].dm + band[2].dm;
+            const double dS = band[0].ds + band[1].ds + band[2].ds;
+
+            double oL = dryL + dM + dS + pcd;
+            double oR = dryR + dM - dS + pcd;
+
+            if (P.monitor == 1) { oL = (oL + oR) * 0.5; oR = oL; }
+            else if (P.monitor == 2) { oL = band[0].dl + band[1].dl + band[2].dl; oR = oL; }
+            else if (P.monitor == 3) { oL = pcd; oR = pcd; }
+
+            if (og != 1.0) { oL *= og; oR *= og; }
+            left[t] = (float) oL; right[t] = (float) oR;
+        }
+
+        for (int b = 0; b < 3; ++b)
+        {
+            meterIn[b] = (float) band[b].ci;
+            meterOut[b] = (float) band[b].co;
+            meterAuto[b] = (float) (1 - band[b].aw);
+        }
+    }
+
+private:
+    void resetLinear()
+    {
+        for (auto& a : A) std::fill (a.begin(), a.end(), cd (0));
+        std::fill (inM.begin(), inM.end(), 0.0); std::fill (inS.begin(), inS.end(), 0.0);
+        std::fill (dlyL.begin(), dlyL.end(), 0.0); std::fill (dlyR.begin(), dlyR.end(), 0.0);
+        std::fill (stL.begin(), stL.end(), 0.0); std::fill (stR.begin(), stR.end(), 0.0);
+        std::fill (acc.begin(), acc.end(), 0.0);
+        std::fill (pLL.begin(), pLL.end(), 0.0); std::fill (pRR.begin(), pRR.end(), 0.0); std::fill (pLR.begin(), pLR.end(), 0.0);
+        pos = dpos = hp = 0;
+    }
+
+    // linear-phase complementary band kernels: low + mid + high == pure delay of c samples
+    void designKernels()
+    {
+        std::vector<double> h1 ((size_t) L), h2 ((size_t) L);
+        const double fc1 = P.f1 / sr, fc2 = ff2 / sr;
+        double s1 = 0, s2 = 0;
+        for (int i = 0; i < L; ++i)
+        {
+            const double x = i - c;
+            const double w = 0.35875 - 0.48829 * std::cos (2 * kPi * i / (L - 1))
+                           + 0.14128 * std::cos (4 * kPi * i / (L - 1)) - 0.01168 * std::cos (6 * kPi * i / (L - 1));
+            const double a = x == 0 ? 2 * fc1 : std::sin (2 * kPi * fc1 * x) / (kPi * x);
+            const double b = x == 0 ? 2 * fc2 : std::sin (2 * kPi * fc2 * x) / (kPi * x);
+            h1[(size_t) i] = a * w; h2[(size_t) i] = b * w;
+            s1 += h1[(size_t) i]; s2 += h2[(size_t) i];
+        }
+        for (auto& k : K) std::fill (k.begin(), k.end(), cd (0));
+        const double sc = 1.0 / N;   // folds the ifft normalisation into the kernels
+        for (int i = 0; i < L; ++i)
+        {
+            const double a = h1[(size_t) i] / s1, b = h2[(size_t) i] / s2;
+            K[0][(size_t) i] = a * sc;
+            K[1][(size_t) i] = (b - a) * sc;
+            K[2][(size_t) i] = ((i == c ? 1.0 : 0.0) - b) * sc;
+        }
+        for (auto& k : K) fftN.run (k.data(), false);
+    }
+
+    void designWeights()
+    {
+        for (int k = 0; k <= Ns / 2; ++k)
+        {
+            const double f = (double) k * sr / Ns;
+            wLo[(size_t) k] = 1 / (1 + std::pow (f / P.f1, 4.0));
+            wHi[(size_t) k] = k == 0 ? 0 : 1 / (1 + std::pow (ff2 / f, 4.0));
+            wMi[(size_t) k] = std::max (0.0, 1 - wLo[(size_t) k] - wHi[(size_t) k]);
+        }
+    }
+
+    void linearBlock()
+    {
+        std::fill (W.begin(), W.end(), cd (0));
+        for (int i = 0; i < B; ++i) W[(size_t) i] = cd (inM[(size_t) i], inS[(size_t) i]);
+        fftN.run (W.data(), false);
+        for (int b = 0; b < 3; ++b)
+        {
+            for (int i = 0; i < N; ++i) T[(size_t) i] = W[(size_t) i] * K[b][(size_t) i];
+            fftN.run (T.data(), true);
+            auto& a = A[b];
+            int i = 0;
+            for (; i < N - B; ++i) a[(size_t) i] = a[(size_t) (i + B)] + T[(size_t) i];
+            for (; i < N; ++i) a[(size_t) i] = T[(size_t) i];
+        }
+    }
+
+    // one STFT frame: estimate phantom centre per bin, output (gain - 1) * centre
+    void phantomFrame()
+    {
+        for (int i = 0; i < Ns; ++i) Zs[(size_t) i] = cd (stL[(size_t) i] * win[(size_t) i], stR[(size_t) i] * win[(size_t) i]);
+        fftS.run (Zs.data(), false);
+
+        const int h2 = Ns / 2;
+        for (int k = 0; k <= h2; ++k)
+        {
+            const cd a = Zs[(size_t) k], bconj = std::conj (Zs[(size_t) ((Ns - k) % Ns)]);
+            const cd xl = (a + bconj) * 0.5;
+            const cd xr = (a - bconj) / cd (0, 2);
+            pLL[(size_t) k] = pLL[(size_t) k] * psa + (1 - psa) * std::norm (xl);
+            pRR[(size_t) k] = pRR[(size_t) k] * psa + (1 - psa) * std::norm (xr);
+            pLR[(size_t) k] = pLR[(size_t) k] * psa + (1 - psa) * std::real (xl * std::conj (xr)); // same level AND phase
+            const double psi = std::clamp (2 * pLR[(size_t) k] / (pLL[(size_t) k] + pRR[(size_t) k] + 1e-24), 0.0, 1.0);
+            mask[(size_t) k] = std::pow (psi, P.focus);
+            midSpec[(size_t) k] = (xl + xr) * 0.5;
+        }
+
+        const bool listen = P.monitor == 3;
+        for (int k = 0; k <= h2; ++k)
+        {
+            const double mk = (k == 0 || k == h2) ? mask[(size_t) k]
+                                                  : 0.25 * mask[(size_t) (k - 1)] + 0.5 * mask[(size_t) k] + 0.25 * mask[(size_t) (k + 1)];
+            const double gain = listen ? 1.0 : wLo[(size_t) k] * gp[0] + wMi[(size_t) k] * gp[1] + wHi[(size_t) k] * gp[2];
+            cd y = gain * mk * midSpec[(size_t) k];
+            if (k == 0 || k == h2) y = cd (y.real(), 0);
+            Zs[(size_t) k] = y;
+            if (k > 0 && k < h2) Zs[(size_t) (Ns - k)] = std::conj (y);
+        }
+        fftS.run (Zs.data(), true);
+
+        int i = 0;
+        for (; i < Ns - H; ++i) acc[(size_t) i] = acc[(size_t) (i + H)] + Zs[(size_t) i].real() * win[(size_t) i] * psc;
+        for (; i < Ns; ++i) acc[(size_t) i] = Zs[(size_t) i].real() * win[(size_t) i] * psc;
+        for (i = 0; i < Ns - H; ++i) { stL[(size_t) i] = stL[(size_t) (i + H)]; stR[(size_t) i] = stR[(size_t) (i + H)]; }
+    }
+
+    double sr = 48000;
+    int N = 8192, L = 4095, c = 2047, Ns = 4096, H = 1024, B = 2049, D = 4096;
+    int pos = 0, dpos = 0, hp = 0, lastMode = -1;
+    double lf1 = -1, lf2 = -1, ff2 = 2500, ksm = 0, kenv = 0, psc = 0, psa = 0, og = 1;
+    double gw[3] { 1, 1, 1 }, gr[3] { 1, 1, 1 }, gc[3] { 1, 1, 1 }, gp[3] {};
+    Params P;
+    Globals g {};
+    FFT fftN, fftS;
+    ComplementaryXO xM, xS;
+    Band band[3];
+    std::vector<cd> K[3], A[3], W, T, Zs, midSpec;
+    std::vector<double> inM, inS, dlyL, dlyR, stL, stR, acc, pLL, pRR, pLR, mask, wLo, wMi, wHi, win;
+};
+} // namespace dmr

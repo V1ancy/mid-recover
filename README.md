@@ -1,0 +1,21 @@
+# DVIANCE Mid Recover
+
+Plugin M/S 3 bandes pour restaurer du mid sur des sources trop larges et sécuriser la compatibilité mono.
+Width / Recover / Center / Phantom center par bande, Auto phase recovery, modes Zero latency
+(transparent au bit près au neutre) et Linear phase (FIR + phantom center, latence déclarée au DAW), Tips.
+
+## Compiler
+Pousser ce dossier dans un dépôt GitHub : l'onglet Actions compile Windows (VST3) et macOS (VST3 + AU,
+universel) et met les fichiers en téléchargement (Artifacts).
+
+En local : `cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release`
+
+## Installer
+Windows : copier `DVIANCE Mid Recover.vst3` dans `C:\Program Files\Common Files\VST3`.
+macOS : copier le `.vst3` dans `~/Library/Audio/Plug-Ins/VST3` (et le `.component` dans `Components`),
+puis, le plugin n'étant pas signé : `xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/DVIANCE\ Mid\ Recover.vst3`
+
+## Tests du moteur
+`c++ -O2 -std=c++17 -ISource tests/engine_test.cpp -o engine_test && ./engine_test`
+
+La version JSFX d'origine est dans `jsfx/`.

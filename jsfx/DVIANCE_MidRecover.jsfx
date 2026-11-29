@@ -1,0 +1,422 @@
+desc:DVIANCE Mid Recover (3-band M/S side-to-mid recovery)
+//tags: stereo imaging mid-side mono utility linear-phase
+//author: DVIANCE
+
+slider1:f1=180<40,1000,1:log>Crossover Low/Mid (Hz)
+slider2:f2=2500<1000,12000,1:log>Crossover Mid/High (Hz)
+
+slider4:wL=100<0,200,1>Low - Width (%)
+slider5:rL=100<0,100,1>Low - Recover (%)
+slider6:cL=0<-12,12,0.1>Low - Center (dB)
+slider7:aL=0<0,1,1{Off,On}>Low - Mono Guard
+
+slider9:wM=100<0,200,1>Mid - Width (%)
+slider10:rM=100<0,100,1>Mid - Recover (%)
+slider11:cM=0<-12,12,0.1>Mid - Center (dB)
+slider12:aM=0<0,1,1{Off,On}>Mid - Mono Guard
+
+slider14:wH=100<0,200,1>High - Width (%)
+slider15:rH=100<0,100,1>High - Recover (%)
+slider16:cH=0<-12,12,0.1>High - Center (dB)
+slider17:aH=0<0,1,1{Off,On}>High - Mono Guard
+
+slider19:tolsel=1<0,3,1{Strict,Equilibre,Large,Perso}>Mono Guard - Tolerance
+slider20:reac=0<0,2,1{Lente (mastering),Moyenne,Rapide}>Mono Guard - Reaction
+slider21:outg=0<-12,12,0.1>Output (dB)
+slider23:thrp=0.3<-0.5,0.9,0.01>Mono Guard - Tolerance perso (trait orange)
+slider22:mon=0<0,3,1{Stereo,Mono check,Recovered only,Phantom center only}>Monitor
+
+slider24:mode=0<0,1,1{Zero latency,Linear phase}>Mode
+slider25:tips=1<0,1,1{Off,On}>Tips
+
+slider27:pcL=0<-6,6,0.05>Low - Phantom center (dB, Linear phase)
+slider28:pcM=0<-6,6,0.05>Mid - Phantom center (dB, Linear phase)
+slider29:pcH=0<-6,6,0.05>High - Phantom center (dB, Linear phase)
+slider30:focus=4<1,10,0.1>Phantom - Focus
+
+options:maxmem=4194304
+
+@init
+
+// =====================================================================
+// Architecture : "null at neutral"
+// The dry L/R signal is never filtered. Each band only ADDS a correction
+// (gain - 1) * band, so with every control at neutral the correction is
+// exactly 0 and the output is bit-identical to the input
+// (delayed by the reported latency in Linear phase mode).
+// =====================================================================
+
+// ---------- 2nd-order allpass section (decorrelator) ----------
+function ap_init(a) instance(c x1 x2 y1 y2) ( c = a*a; x1 = x2 = y1 = y2 = 0; );
+function ap(x) instance(c x1 x2 y1 y2) local(y) (
+  y = c*(x + y2) - x2;
+  x2 = x1; x1 = x; y2 = y1; y1 = y;
+  y;
+);
+
+// ---------- biquad lowpass (RBJ, TDF-II) ----------
+function bq_lp(f, q) instance(b0 b1 b2 a1 a2) local(w cs al a0) (
+  w = 2*$pi*f/srate; cs = cos(w); al = sin(w)/(2*q); a0 = 1 + al;
+  b0 = (1-cs)*0.5/a0; b1 = (1-cs)/a0; b2 = b0; a1 = -2*cs/a0; a2 = (1-al)/a0;
+);
+function bq(x) instance(b0 b1 b2 a1 a2 z1 z2) local(y) (
+  y  = b0*x + z1;
+  z1 = b1*x - a1*y + z2;
+  z2 = b2*x - a2*y;
+  y;
+);
+
+// ---------- zero-latency complementary crossover (bands sum exactly to input) ----------
+function cx_set(fa, fb) instance(l h) ( l.bq_lp(fa, sqrt(0.5)); h.bq_lp(fb, sqrt(0.5)); );
+function cx(x) instance(l h lo mi hi) local(r) (
+  lo = l.bq(x);
+  r  = x - lo;
+  mi = h.bq(r);
+  hi = r - mi;
+);
+
+// ---------- band processor (returns corrections dm / ds) ----------
+function band_init() instance(em es ems om os aw ws rs cs ci co ap1 ap2 ap3 ap4) (
+  em = es = ems = om = os = 0; aw = ws = rs = cs = 1; ci = co = 1;
+  ap1.ap_init(0.4021921162426); ap2.ap_init(0.8561710882420);
+  ap3.ap_init(0.9722909545651); ap4.ap_init(0.9952884791278);
+);
+function band(m, s, wt, rt, ct, auto) instance(em es ems om os aw ws rs cs ci co dm ds dl ap1 ap2 ap3 ap4) local(we al sp inj mo so) (
+  ws += (wt - ws)*ksm; abs(wt - ws) < 1e-6 ? ws = wt;
+  rs += (rt - rs)*ksm; abs(rt - rs) < 1e-6 ? rs = rt;
+  cs += (ct - cs)*ksm; abs(ct - cs) < 1e-6 ? cs = ct;
+
+  em  += (m*m - em)*kenv;
+  es  += (s*s - es)*kenv;
+  ems += (m*s - ems)*kenv;
+  ci = (em - es)/(em + es + 1e-12);
+
+  // auto phase recovery : narrows (and folds back) while output correlation < target
+  (auto && (em + es > 1e-9)) ? (
+    co < thr ? ( aw -= aw*att; ) : ( co > thr + 0.05 ? aw += (1 - aw)*rel; );
+  ) : (
+    aw += (1 - aw)*rel; 1 - aw < 1e-6 ? aw = 1;
+  );
+
+  we = ws*aw;
+
+  // only the part of the side that is NOT correlated with the mid really
+  // disappears in mono : that part is recovered, decorrelated, into the mid.
+  al = max(-1, min(1, ems/(em + 1e-12)));
+  sp = s - al*m;
+  sp = ap4.ap(ap3.ap(ap2.ap(ap1.ap(sp))));
+  inj = rs*max(0, 1 - we)*sp;
+
+  dm = (cs - 1)*m + inj;
+  ds = (we - 1)*s;
+  dl = inj;
+
+  mo = m + dm; so = s + ds;
+  om += (mo*mo - om)*kenv; os += (so*so - os)*kenv;
+  co = (om - os)/(om + os + 1e-12);
+);
+
+// ---------- linear phase engine (FIR, FFT overlap-add) ----------
+// buffers aligned on 65536 (JSFX FFT requirement)
+K0 = 0; K1 = 65536; K2 = 131072; W = 196608; T = 262144;
+A0 = 327680; A1 = 393216; A2 = 458752; IM = 524288; DL = 589824; DR = DL + 32768;
+
+mult = srate > 100000 ? 4 : srate > 50000 ? 2 : 1;
+N  = 8192*mult;          // FFT size (FIR engine)
+L  = 4096*mult - 1;      // FIR length (odd, symmetric)
+c  = (L - 1)/2;          // FIR centre
+Ns = 4096*mult;          // STFT size (phantom centre)
+H  = Ns/4;               // STFT hop (75 % overlap)
+B  = Ns - c;             // block size, chosen so FIR latency == STFT latency
+D  = B + c;              // total latency (samples) = Ns
+
+// phantom centre buffers
+Z = 655360; SL = 720896; SR = SL + 32768; SACC = 786432;
+PLL = 851968; PRR = 917504; PLR = 983040; MK = 1048576;
+MR = 1114112; MI = MR + 32768; WL = 1179648; WM = 1245184; WH = 1310720; WIN = 1376256;
+
+i = 0; loop(Ns, WIN[i] = sqrt(0.5 - 0.5*cos(2*$pi*i/Ns)); i += 1; );
+psc = 0.5/Ns;                         // 1/N (ifft) * 1/2 (Hann sum at 75 % overlap)
+psa = exp(-H/(0.06*srate));           // 60 ms spectral smoothing
+
+function lp_reset() (
+  memset(A0, 0, 65536); memset(A1, 0, 65536); memset(A2, 0, 65536);
+  memset(IM, 0, 65536); memset(DL, 0, 65536);
+  memset(SL, 0, 65536); memset(SACC, 0, 65536);
+  memset(PLL, 0, 65536); memset(PRR, 0, 65536); memset(PLR, 0, 65536);
+  pos = 0; dpos = 0; hp = 0;
+);
+
+function lp_kernels() local(i x w h1 h2 s1 s2 k fc1 fc2) (
+  fc1 = f1/srate; fc2 = ff2/srate;
+  s1 = s2 = 0;
+  i = 0;
+  loop(L,
+    x = i - c;
+    w = 0.35875 - 0.48829*cos(2*$pi*i/(L-1)) + 0.14128*cos(4*$pi*i/(L-1)) - 0.01168*cos(6*$pi*i/(L-1));
+    x == 0 ? ( h1 = 2*fc1; h2 = 2*fc2; ) : ( h1 = sin(2*$pi*fc1*x)/($pi*x); h2 = sin(2*$pi*fc2*x)/($pi*x); );
+    W[i] = h1*w; T[i] = h2*w;
+    s1 += W[i]; s2 += T[i];
+    i += 1;
+  );
+  memset(K0, 0, 2*N); memset(K1, 0, 2*N); memset(K2, 0, 2*N);
+  k = 1/N;
+  i = 0;
+  loop(L,
+    h1 = W[i]/s1; h2 = T[i]/s2;
+    K0[2*i] = h1*k;
+    K1[2*i] = (h2 - h1)*k;
+    K2[2*i] = ((i == c) - h2)*k;      // low + mid + high = pure delay of c samples
+    i += 1;
+  );
+  fft(K0, N); fft(K1, N); fft(K2, N);
+);
+
+// per-bin band weights for the phantom centre (smooth 24 dB/oct-like)
+function pc_weights() local(k f) (
+  k = 0;
+  loop(Ns/2 + 1,
+    f = k*srate/Ns;
+    WL[k] = 1/(1 + (f/f1)^4);
+    WH[k] = k == 0 ? 0 : 1/(1 + (ff2/f)^4);
+    WM[k] = max(0, 1 - WL[k] - WH[k]);
+    k += 1;
+  );
+);
+
+// one STFT frame : estimate phantom centre per bin, output (gain-1)*centre
+function pc_frame() local(i k kk w ar ai br bi lr li rr ri psi m g h2) (
+  i = 0; loop(Ns, w = WIN[i]; Z[2*i] = SL[i]*w; Z[2*i+1] = SR[i]*w; i += 1; );
+  fft(Z, Ns); fft_permute(Z, Ns);
+  h2 = Ns/2;
+  k = 0;
+  loop(h2 + 1,
+    kk = k == 0 ? 0 : Ns - k;
+    ar = Z[2*k]; ai = Z[2*k+1]; br = Z[2*kk]; bi = Z[2*kk+1];
+    lr = (ar + br)*0.5; li = (ai - bi)*0.5;      // X_L
+    rr = (ai + bi)*0.5; ri = (br - ar)*0.5;      // X_R
+    PLL[k] = PLL[k]*psa + (1 - psa)*(lr*lr + li*li);
+    PRR[k] = PRR[k]*psa + (1 - psa)*(rr*rr + ri*ri);
+    PLR[k] = PLR[k]*psa + (1 - psa)*(lr*rr + li*ri);   // Re(L.R*) : same level AND same phase
+    psi = 2*PLR[k]/(PLL[k] + PRR[k] + 1e-24);
+    MK[k] = max(0, min(1, psi))^focus;
+    MR[k] = (lr + rr)*0.5; MI[k] = (li + ri)*0.5;
+    k += 1;
+  );
+  memset(Z, 0, 2*Ns);
+  k = 0;
+  loop(h2 + 1,
+    m = (k == 0 || k == h2) ? MK[k] : 0.25*MK[k-1] + 0.5*MK[k] + 0.25*MK[k+1];
+    g = pcmon ? 1 : WL[k]*gpL + WM[k]*gpM + WH[k]*gpH;
+    g *= m;
+    Z[2*k] = g*MR[k]; Z[2*k+1] = (k == 0 || k == h2) ? 0 : g*MI[k];
+    (k > 0 && k < h2) ? ( Z[2*(Ns-k)] = Z[2*k]; Z[2*(Ns-k)+1] = -Z[2*k+1]; );
+    k += 1;
+  );
+  fft_ipermute(Z, Ns); ifft(Z, Ns);
+  i = 0; loop(Ns - H, SACC[i] = SACC[i + H] + Z[2*i]*WIN[i]*psc; i += 1; );
+  loop(H, SACC[i] = Z[2*i]*WIN[i]*psc; i += 1; );
+  i = 0; loop(Ns - H, SL[i] = SL[i + H]; SR[i] = SR[i + H]; i += 1; );
+);
+
+function ola(K, A) local(i n) (
+  memcpy(T, W, 2*N);
+  convolve_c(T, K, N);
+  ifft(T, N);
+  n = 2*(N - B);
+  i = 0; loop(n, A[i] = A[i + 2*B] + T[i]; i += 1; );
+  loop(2*B, A[i] = T[i]; i += 1; );
+);
+
+function lp_block() local(i) (
+  memset(W, 0, 2*N);
+  i = 0; loop(B, W[2*i] = IM[i]; W[2*i+1] = IM[32768 + i]; i += 1; );
+  fft(W, N);
+  ola(K0, A0); ola(K1, A1); ola(K2, A2);
+);
+
+ksm  = 1 - exp(-1/(0.02*srate));
+kenv = 1 - exp(-1/(0.05*srate));
+
+bL.band_init(); bM.band_init(); bH.band_init();
+lastmode = -1; lf1 = -1; lf2 = -1;
+pdc_bot_ch = 0; pdc_top_ch = 2;
+
+@slider
+ff2 = max(f2, f1*2);
+xM.cx_set(f1, ff2); xS.cx_set(f1, ff2);
+
+mode != lastmode ? (
+  lp_reset();
+  pdc_delay = mode ? D : 0;
+  lf1 = -1;
+);
+mode && (f1 != lf1 || ff2 != lf2) ? ( lp_kernels(); pc_weights(); lf1 = f1; lf2 = ff2; );
+lastmode = mode;
+
+gwL = wL/100; grL = rL/100; gcL = 10^(cL/20);
+gwM = wM/100; grM = rM/100; gcM = 10^(cM/20);
+gwH = wH/100; grH = rH/100; gcH = 10^(cH/20);
+
+thr = tolsel == 0 ? 0.5 : tolsel == 1 ? 0.3 : tolsel == 2 ? 0 : thrp;
+spd = reac == 0 ? 300 : reac == 1 ? 80 : 20;
+att = 1 - exp(-1/(spd*0.001*srate));
+rel = 1 - exp(-1/(spd*0.004*srate));
+og  = 10^(outg/20);
+gpL = 10^(pcL/20) - 1; gpM = 10^(pcM/20) - 1; gpH = 10^(pcH/20) - 1;   // exactly 0 at 0 dB
+pcmon = mon == 3;
+
+@sample
+inL = spl0; inR = spl1;
+m = (inL + inR)*0.5;
+s = (inL - inR)*0.5;
+
+pcd = 0;
+mode == 0 ? (
+  xM.cx(m); xS.cx(s);
+  lm = xM.lo; mm = xM.mi; hm = xM.hi;
+  ls = xS.lo; ms = xS.mi; hs = xS.hi;
+  dryL = inL; dryR = inR;
+) : (
+  IM[pos] = m; IM[32768 + pos] = s;
+  p2 = 2*pos;
+  lm = A0[p2]; ls = A0[p2 + 1];
+  mm = A1[p2]; ms = A1[p2 + 1];
+  hm = A2[p2]; hs = A2[p2 + 1];
+  dryL = DL[dpos]; dryR = DR[dpos];
+  DL[dpos] = inL; DR[dpos] = inR;
+  dpos += 1; dpos >= D ? dpos = 0;
+  pos += 1;
+  pos >= B ? ( lp_block(); pos = 0; );
+  // phantom centre (STFT, latency Ns == D)
+  SL[Ns - H + hp] = inL; SR[Ns - H + hp] = inR;
+  pcd = SACC[hp];
+  hp += 1;
+  hp >= H ? ( pc_frame(); hp = 0; );
+);
+
+bL.band(lm, ls, gwL, grL, gcL, aL);
+bM.band(mm, ms, gwM, grM, gcM, aM);
+bH.band(hm, hs, gwH, grH, gcH, aH);
+
+dM = bL.dm + bM.dm + bH.dm;
+dS = bL.ds + bM.ds + bH.ds;
+
+oL = dryL + dM + dS + pcd;
+oR = dryR + dM - dS + pcd;
+
+mon == 1 ? ( oL = (oL + oR)*0.5; oR = oL; );
+mon == 2 ? ( oL = bL.dl + bM.dl + bH.dl; oR = oL; );
+mon == 3 ? ( oL = pcd; oR = pcd; );
+
+og != 1 ? ( oL *= og; oR *= og; );
+spl0 = oL; spl1 = oR;
+
+@gfx 720 395
+
+function drawband(x0, w, hh, name, ci, co, aw, hl, guard) local(t h yc y0 yo yi gx) (
+  t = 34; h = hh - 76; yc = t + h*0.5;
+  hl ? ( gfx_set(0.16, 0.16, 0.16); gfx_rect(x0 + 2, 2, w - 4, hh - 4); );
+  gfx_set(0.3, 0.3, 0.3); gfx_rect(x0 + w*0.35, t, w*0.3, h, 0);
+  gfx_line(x0 + w*0.35, yc, x0 + w*0.65, yc);
+  gfx_set(0.85, 0.55, 0.1); y0 = t + (1 - thr)*0.5*h;
+  gfx_line(x0 + w*0.3, y0, x0 + w*0.7, y0);
+  yo = t + (1 - co)*0.5*h;
+  co < 0 ? gfx_set(0.9, 0.25, 0.2) : gfx_set(0.2, 0.8, 0.5);
+  gfx_rect(x0 + w*0.37, min(yc, yo), w*0.26, abs(yo - yc) + 1);
+  yi = t + (1 - ci)*0.5*h;
+  gfx_set(1, 1, 1); gfx_line(x0 + w*0.32, yi, x0 + w*0.68, yi);
+  gfx_set(0.9, 0.9, 0.9);
+  gfx_x = x0 + 10; gfx_y = 10; gfx_drawstr(name);
+  gfx_x = x0 + 10; gfx_y = hh - 36;
+  gfx_drawstr(sprintf(#, "in %.2f  out %.2f", ci, co));
+  // Mono Guard reduction gauge (grows downward, like gain reduction)
+  gx = x0 + w*0.72;
+  gfx_set(0.1, 0.1, 0.1); gfx_rect(gx, t, 7, h);
+  gfx_set(0.85, 0.55, 0.1); gfx_rect(gx, t, 7, h*(1 - aw));
+  guard ? (
+    gfx_x = gx + 12; gfx_y = t;
+    1 - aw > 0.005 ? gfx_drawstr(sprintf(#, "Guard -%d%%", floor((1 - aw)*100 + 0.5))) : ( gfx_set(0.55, 0.55, 0.55); gfx_drawstr("Guard"); );
+  );
+);
+
+function tip(str) ( gfx_x = 12; gfx_drawstr(str); gfx_y += 17; );
+
+gfx_setfont(1, "Arial", 14);
+gfx_clear = 0x181818;
+mh = tips ? 220 : gfx_h;
+bw = gfx_w/3;
+
+hb = -1;
+tips && mouse_y > 0 && mouse_y < mh && mouse_x > 0 && mouse_x < gfx_w ? hb = min(2, floor(mouse_x/bw));
+
+drawband(0,    bw, mh, "LOW",  bL.ci, bL.co, bL.aw, hb == 0, aL);
+drawband(bw,   bw, mh, "MID",  bM.ci, bM.co, bM.aw, hb == 1, aM);
+drawband(bw*2, bw, mh, "HIGH", bH.ci, bH.co, bH.aw, hb == 2, aH);
+
+// drag the orange line of any meter to set a custom tolerance
+mt = 34; mhh = mh - 76;
+(mouse_cap & 1) && mouse_y >= mt - 6 && mouse_y <= mt + mhh + 6 && (mouse_x % bw) > bw*0.25 && (mouse_x % bw) < bw*0.75 ? (
+  thrp = max(-0.5, min(0.9, floor((1 - 2*(mouse_y - mt)/mhh)*100 + 0.5)/100));
+  tolsel = 3; thr = thrp;
+  slider_automate(2^22); slider_automate(2^18);
+);
+
+gfx_set(0.6, 0.6, 0.6);
+gfx_x = gfx_w - 200; gfx_y = 10;
+mode ? gfx_drawstr(sprintf(#, "Linear phase  %.1f ms", D/srate*1000)) : gfx_drawstr("Zero latency");
+
+tips ? (
+  gfx_set(0.25, 0.25, 0.25); gfx_line(0, mh, gfx_w, mh);
+  gfx_y = mh + 10;
+
+  // band to diagnose : hovered one, otherwise the worst correlated
+  db = hb;
+  db < 0 ? ( db = 0; bM.ci < bL.ci ? db = 1; bH.ci < (db == 0 ? bL.ci : bM.ci) ? db = 2; );
+  dci = db == 0 ? bL.ci : db == 1 ? bM.ci : bH.ci;
+  dname = db == 0 ? "Grave" : db == 1 ? "Médium" : "Aigu";
+
+  gfx_set(0.95, 0.75, 0.3);
+  hb < 0 ? tip("Survole une bande pour son aide. Diagnostic de la bande la moins compatible mono :")
+         : tip("Width <100 % rétrécit, >100 % élargit. Recover replie dans le Mid ce qui s'annulerait en mono.");
+  hb >= 0 ? tip("Center : gain du Mid de la bande (voix, snare, basse). Guard : rétrécit seul sous le trait orange.");
+
+  gfx_set(0.9, 0.9, 0.9);
+  dci < 0 ? (
+    tip(sprintf(#, "%s : corrélation négative (%.2f), contenu en opposition de phase.", dname, dci));
+    tip("Essaie Width 30-60 % avec Recover 100 %, ou active Guard. Vérifie en Monitor > Mono check.");
+  ) : dci < thr ? (
+    tip(sprintf(#, "%s : corrélation faible (%.2f), risque de perte de niveau en mono.", dname, dci));
+    tip("Active Guard (tolérance Equilibre) ou Width 70-90 % suffit en général.");
+  ) : db == 0 && dci < 0.9 ? (
+    tip(sprintf(#, "Grave encore large (%.2f).", dci));
+    tip("Un grave mono (Width 0-20 %) rend le bas plus solide et compatible vinyle.");
+  ) : (
+    tip(sprintf(#, "%s : compatible mono (%.2f), rien à corriger.", dname, dci));
+  );
+
+  // Mono Guard status
+  gfx_set(1, 0.7, 0.3);
+  gb = -1; gv = 0;
+  aL && 1 - bL.aw > gv ? ( gb = 0; gv = 1 - bL.aw; );
+  aM && 1 - bM.aw > gv ? ( gb = 1; gv = 1 - bM.aw; );
+  aH && 1 - bH.aw > gv ? ( gb = 2; gv = 1 - bH.aw; );
+  tname = tolsel == 0 ? "Strict" : tolsel == 1 ? "Equilibre" : tolsel == 2 ? "Large" : sprintf(#, "Perso %.2f", thrp);
+  gb >= 0 && gv > 0.01 ? (
+    tip(sprintf(#, "%s : Guard rétrécit de %d %% pour tenir la tolérance %s.", gb == 0 ? "Grave" : gb == 1 ? "Médium" : "Aigu", floor(gv*100 + 0.5), tname));
+  ) : aL || aM || aH ? (
+    tip(sprintf(#, "Mono Guard actif (tolérance %s) : rien à corriger pour l'instant.", tname));
+  ) : (
+    tip("Mono Guard : active Guard sur une bande pour la protéger. Glisse le trait orange pour la tolérance.");
+  );
+
+  gfx_set(0.55, 0.75, 0.95);
+  mode == 0 && (pcL != 0 || pcM != 0 || pcH != 0 || mon == 3) ?
+    tip("Phantom center : actif uniquement en mode Linear phase.")
+  : tip("Phantom center : ne touche que ce qui est au centre réel. Mastering : 0,3 à 1,5 dB suffisent.");
+  tip("Contrôle l'extraction en Monitor > Phantom center only ; monte Focus si des côtés s'y entendent.");
+
+  gfx_set(0.55, 0.55, 0.55);
+  mode ? tip("Phase linéaire : latence compensée par le DAW, léger pré-écho possible sur les transitoires.")
+       : tip("Zéro latence : sortie identique au bit près quand tous les réglages sont au neutre.");
+);
