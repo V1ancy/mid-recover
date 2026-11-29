@@ -53,7 +53,7 @@ S.append(Spacer(1, 70 * mm))
 S.append(Paragraph("DVIANCE", ParagraphStyle("c1", fontName="BodyB", fontSize=34, leading=40, textColor=INK)))
 S.append(Paragraph("MID RECOVER", ParagraphStyle("c2", fontName="BodyB", fontSize=34, leading=42, textColor=ACCENT)))
 S.append(Spacer(1, 8))
-S.append(Paragraph("Manuel d'utilisation — version 1.1", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
+S.append(Paragraph("Manuel d'utilisation — version 1.2", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
 S.append(Spacer(1, 18))
 S.append(Paragraph("Restauration du mid, compatibilité mono et phantom center, en trois bandes.<br/>"
                    "VST3 (Windows, macOS), AU (macOS) et JSFX (REAPER).",
@@ -89,7 +89,7 @@ P("Les versions VST3 et AU se compilent automatiquement à chaque modification d
 # ------------------------------------------------------------------ 3
 S.append(PageBreak())
 P("3. L'interface", h1)
-img = Image(os.path.join(os.path.dirname(os.path.abspath(__file__)), "MidRecover_interface.png"), width=150 * mm, height=150 * mm * 712 / 960)
+img = Image(os.path.join(os.path.dirname(os.path.abspath(__file__)), "MidRecover_interface.png"), width=150 * mm, height=150 * mm * 712 / 1020)
 S.append(img)
 S.append(Paragraph("Exemple : signal en opposition de phase, Mono Guard actif sur le médium et l'aigu, Recover à 150 % sur le grave, Gain match actif.", small))
 P("L'interface se lit de haut en bas. La <b>barre du haut</b> réunit le mode de traitement, le menu Monitor (ce que vous "
@@ -98,7 +98,7 @@ P("L'interface se lit de haut en bas. La <b>barre du haut</b> réunit le mode de
   "vumètre de la bande, la case Guard et quatre boutons rangés en deux sections : IMAGE (Width, Recover) et CENTRE "
   "(Center, Phantom). Ces boutons n'agissent que sur leur bande.")
 P("Le cadre <b>GLOBAL</b> rassemble les réglages communs aux trois bandes : les deux fréquences de séparation, la "
-  "tolérance et la réaction du Mono Guard, le Focus du phantom center et le gain de sortie. Tout en bas, le "
+  "tolérance et la réaction du Mono Guard, le Focus et la protection des transitoires du phantom center, le gain de sortie et le Gain match. Tout en bas, le "
   "<b>panneau Tips</b> donne un diagnostic en temps réel.")
 
 P("Lire le vumètre de corrélation", h2)
@@ -146,6 +146,7 @@ table([
     ["Tolérance", "Strict, Équilibré, Large ou Perso", "Équilibré", "Seuil d'intervention du Mono Guard"],
     ["Réaction", "Lente, Moyenne, Rapide", "Lente", "Vitesse du Mono Guard"],
     ["Focus", "1 à 10", "4", "Sélectivité du phantom center"],
+    ["Transients", "0 à 100 %", "60 %", "Protection des attaques du phantom center"],
     ["Output", "−12 à +12 dB", "0 dB", "Gain de sortie"],
     ["Gain match", "Off / On", "Off", "Compensation automatique du niveau"],
 ], [28 * mm, 42 * mm, 22 * mm, 78 * mm])
@@ -201,6 +202,13 @@ P("Le réglage <b>Focus</b> fixe la sélectivité de l'extraction. À 4, valeur 
   "plus haut, seul le centre strict est touché. Vérifiez toujours ce qui est extrait avec Monitor &gt; Phantom center "
   "only : vous devriez entendre surtout la voix et la rythmique. Si des guitares ou des réverbérations s'y glissent, "
   "montez le Focus.")
+P("Le réglage <b>Transients</b> (Transient protect) évite que le phantom center accentue les attaques. Les consonnes, "
+  "plosives et frappes sont les moments les plus purement centraux d'un mix : sans protection, elles reçoivent le "
+  "gain complet alors que le corps de la voix, mêlé au reste, n'en reçoit qu'une partie, ce qui crée des crêtes. Avec "
+  "la protection, le plugin compare à chaque fréquence le niveau instantané à son niveau récent et, sur une attaque, "
+  "n'applique le gain qu'au niveau tenu. La voix est avancée dans son ensemble, sans que ses attaques ressortent. À "
+  "0 %, le comportement est brut ; la valeur par défaut, 60 %, convient à la plupart des cas, et 100 % aux voix très "
+  "percussives. Sur un test avec attaques centrées, l'accentuation passe de +1,35 dB sans protection à +0,1 dB à 100 %.")
 P("En mastering, des valeurs de 0,3 à 1,5 dB suffisent. Comme seule la différence est ajoutée, un réglage de +1 dB "
   "n'ajoute qu'environ 12 % du signal extrait : les éventuelles imperfections de l'extraction restent très en dessous "
   "du programme. Sur des mixes très denses, où le centre et les côtés se recouvrent beaucoup en fréquence, restez "
@@ -250,11 +258,13 @@ P("<b>Pourquoi Phantom et Focus sont-ils grisés ?</b> Le phantom center demande
   "mode Linear phase.")
 P("<b>Le plugin colore-t-il le son au neutre ?</b> Non : la sortie est identique au bit près, dans les deux modes. Cette "
   "propriété est vérifiée automatiquement à chaque compilation.")
+P("<b>Le phantom center fait ressortir les attaques de la voix ?</b> Montez Transients vers 80 à 100 %, et "
+  "éventuellement baissez un peu le Focus.")
 P("<b>Pourquoi le niveau bouge-t-il lentement après un réglage ?</b> C'est Gain match qui se recale sur quelques "
   "secondes. Désactivez-le si vous préférez régler le niveau vous-même.")
 P("<b>Le plugin accepte-t-il le mono ?</b> Non, il est conçu pour une entrée et une sortie stéréo.")
 S.append(Spacer(1, 16))
-P("DVIANCE Mid Recover 1.1 — DVIANCE, Bruxelles.", small)
+P("DVIANCE Mid Recover 1.2 — DVIANCE, Bruxelles.", small)
 
 
 # ------------------------------------------------------------------ page decoration

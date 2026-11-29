@@ -48,7 +48,7 @@ private:
     juce::ToggleButton autoBtn[3];
     std::unique_ptr<ButtonAtt> autoAtt[3];
 
-    Knob globalKnobs[4];    // f1, f2, focus, out
+    Knob globalKnobs[5];    // f1, f2, focus, transient, out
     juce::TextButton tolBtn[3], reacBtn[3];
 
     juce::ComboBox modeBox, monitorBox;

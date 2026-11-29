@@ -189,7 +189,7 @@ public:
         double f1 = 180, f2 = 2500;
         double width[3] { 1, 1, 1 }, recover[3] { 1, 1, 1 }, centerDb[3] {}, phantomDb[3] {};
         bool autoOn[3] {};
-        double thr = 0.3, speedMs = 80, outDb = 0, focus = 4;
+        double thr = 0.3, speedMs = 80, outDb = 0, focus = 4, transient = 0;   // transient protect 0..1
         int monitor = 0;   // 0 stereo, 1 mono check, 2 recovered only, 3 phantom centre only
         int mode = 0;      // 0 zero latency, 1 linear phase
         bool gainMatch = false;
@@ -225,11 +225,13 @@ public:
         const size_t nb = (size_t) Ns / 2 + 1;
         Zs.assign ((size_t) Ns, 0.0); stL.assign ((size_t) Ns, 0.0); stR.assign ((size_t) Ns, 0.0); acc.assign ((size_t) Ns, 0.0);
         pLL.assign (nb, 0.0); pRR.assign (nb, 0.0); pLR.assign (nb, 0.0); mask.assign (nb, 0.0); midSpec.assign (nb, 0.0);
+        pMM.assign (nb, 0.0); instMM.assign (nb, 0.0); tw.assign (nb, 1.0); csInst.assign (nb + 1, 0.0); csAvg.assign (nb + 1, 0.0);
         wLo.assign (nb, 0.0); wMi.assign (nb, 0.0); wHi.assign (nb, 0.0);
         win.resize ((size_t) Ns);
         for (int i = 0; i < Ns; ++i) win[(size_t) i] = std::sqrt (0.5 - 0.5 * std::cos (2 * kPi * i / Ns));
         psc = 0.5 / Ns;                       // unscaled ifft (1/N) * Hann overlap sum at 75 % (1/2)
         psa = std::exp (-H / (0.06 * sr));    // 60 ms spectral smoothing
+        pta = std::exp (-H / (0.15 * sr));    // 150 ms reference level for transient protect
 
         kgm  = 1 - std::exp (-1 / (3.0 * sr));   // gain match: 3 s loudness averaging
         kgs  = 1 - std::exp (-1 / (0.3 * sr));   // gain match: gain glide
@@ -353,6 +355,7 @@ private:
         std::fill (stL.begin(), stL.end(), 0.0); std::fill (stR.begin(), stR.end(), 0.0);
         std::fill (acc.begin(), acc.end(), 0.0);
         std::fill (pLL.begin(), pLL.end(), 0.0); std::fill (pRR.begin(), pRR.end(), 0.0); std::fill (pLR.begin(), pLR.end(), 0.0);
+        std::fill (pMM.begin(), pMM.end(), 0.0);
         pos = dpos = hp = 0;
     }
 
@@ -431,12 +434,29 @@ private:
             midSpec[(size_t) k] = (xl + xr) * 0.5;
         }
 
+        // transient protect: where the mid jumps well above its recent level (attacks, consonants),
+        // the phantom gain only follows the sustained level, so attacks are not exaggerated.
+        // Levels are compared over +-4 bins to stay insensitive to the natural bin-to-bin fluctuation.
+        for (int k = 0; k <= h2; ++k)
+        {
+            instMM[(size_t) k] = std::norm (midSpec[(size_t) k]);
+            csInst[(size_t) k + 1] = csInst[(size_t) k] + instMM[(size_t) k];
+            csAvg[(size_t) k + 1] = csAvg[(size_t) k] + pMM[(size_t) k];
+        }
+        for (int k = 0; k <= h2; ++k)
+        {
+            const int a = std::max (0, k - 4), b = std::min (h2, k + 4) + 1;
+            const double r = (csInst[(size_t) b] - csInst[(size_t) a]) / (csAvg[(size_t) b] - csAvg[(size_t) a] + 1e-24);
+            tw[(size_t) k] = (P.transient > 0 && r > 1.25) ? std::pow (1.25 / r, 0.75 * P.transient) : 1.0;
+            pMM[(size_t) k] = pMM[(size_t) k] * pta + (1 - pta) * instMM[(size_t) k];
+        }
+
         const bool listen = P.monitor == 3;
         for (int k = 0; k <= h2; ++k)
         {
             const double mk = (k == 0 || k == h2) ? mask[(size_t) k]
                                                   : 0.25 * mask[(size_t) (k - 1)] + 0.5 * mask[(size_t) k] + 0.25 * mask[(size_t) (k + 1)];
-            const double gain = listen ? 1.0 : wLo[(size_t) k] * gp[0] + wMi[(size_t) k] * gp[1] + wHi[(size_t) k] * gp[2];
+            const double gain = listen ? 1.0 : (wLo[(size_t) k] * gp[0] + wMi[(size_t) k] * gp[1] + wHi[(size_t) k] * gp[2]) * tw[(size_t) k];
             cd y = gain * mk * midSpec[(size_t) k];
             if (k == 0 || k == h2) y = cd (y.real(), 0);
             Zs[(size_t) k] = y;
@@ -454,7 +474,7 @@ private:
     int N = 8192, L = 4095, c = 2047, Ns = 4096, H = 1024, B = 2049, D = 4096;
     int pos = 0, dpos = 0, hp = 0, lastMode = -1;
     double lf1 = -1, lf2 = -1, ff2 = 2500, ksm = 0, kenv = 0, psc = 0, psa = 0, og = 1;
-    double kgm = 0, kgs = 0, gmIn = 0, gmOut = 0, gm = 1;
+    double kgm = 0, kgs = 0, gmIn = 0, gmOut = 0, gm = 1, pta = 0;
     bool neutral = true;
     double gw[3] { 1, 1, 1 }, gr[3] { 1, 1, 1 }, gc[3] { 1, 1, 1 }, gp[3] {};
     Params P;
@@ -463,6 +483,6 @@ private:
     ComplementaryXO xM, xS;
     Band band[3];
     std::vector<cd> K[3], A[3], W, T, Zs, midSpec;
-    std::vector<double> inM, inS, dlyL, dlyR, stL, stR, acc, pLL, pRR, pLR, mask, wLo, wMi, wHi, win;
+    std::vector<double> inM, inS, dlyL, dlyR, stL, stR, acc, pLL, pRR, pLR, mask, wLo, wMi, wHi, win, pMM, instMM, tw, csInst, csAvg;
 };
 } // namespace dmr

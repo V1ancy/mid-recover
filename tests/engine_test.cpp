@@ -130,6 +130,42 @@ int main()
         check (exact, "Gain match on, controls back to neutral: bit-identical again");
     }
 
+    // Transient protect: centre attacks over a partly-centred bed must not be exaggerated
+    {
+        auto crestChange = [&] (double protect)
+        {
+            Engine e; e.prepare (sr); Engine::Params p; p.mode = 1; p.transient = protect;
+            for (int b = 0; b < 3; ++b) p.phantomDb[b] = 6;
+            e.setParams (p);
+            const size_t n3 = 8 * 48000;
+            std::mt19937 rg (7); std::normal_distribution<float> g1 (0, 0.1f);
+            std::vector<float> l (n3), r (n3);
+            std::vector<char> burst (n3, 0);
+            for (size_t i = 0; i < n3; ++i)
+            {
+                float c = g1 (rg), a = g1 (rg), b = g1 (rg);
+                float t = 0;
+                if (i % 12000 < 240) { t = 8.0f * g1 (rg); burst[i] = 1; }   // 5 ms centre attack every 250 ms
+                l[i] = c + 1.2f * a + t; r[i] = c + 1.2f * b + t;
+            }
+            auto x = l, y = r; run (e, l, r);
+            const size_t D = (size_t) e.latency();
+            double bi = 0, bo = 0, si = 0, so = 0;
+            for (size_t i = n3 / 4; i < n3; ++i)
+            {
+                const double mi = 0.5 * (x[i - D] + y[i - D]), mo = 0.5 * (l[i] + r[i]);
+                if (burst[i - D]) { bi += mi * mi; bo += mo * mo; }
+                else if ((i - D) % 12000 > 3000) { si += mi * mi; so += mo * mo; }
+            }
+            const double attack = 10 * std::log10 (bo / bi), body = 10 * std::log10 (so / si);
+            std::printf ("      protect %3.0f %%: attacks %+.2f dB, sustained %+.2f dB -> attack emphasis %+.2f dB\n",
+                         protect * 100, attack, body, attack - body);
+            return attack - body;
+        };
+        const double e0 = crestChange (0.0), e1 = crestChange (1.0);
+        check (e1 < 0.25 * e0 && e1 < 0.4, "Transient protect: attacks follow the sustained boost");
+    }
+
     std::printf (fails ? "\n%d check(s) failed\n" : "\nall checks passed\n", fails);
     return fails ? 1 : 0;
 }

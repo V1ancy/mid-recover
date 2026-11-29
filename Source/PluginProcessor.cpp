@@ -44,6 +44,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MidRecoverProcessor::createL
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "thr", 1 }, "Mono Guard Tolerance", NormalisableRange<float> (-0.5f, 0.9f, 0.01f), 0.3f));
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "reaction", 1 }, "Mono Guard Reaction", StringArray { "Lente", "Moyenne", "Rapide" }, 0));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "focus", 1 }, "Phantom Focus", NormalisableRange<float> (1.0f, 10.0f, 0.1f), 4.0f));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "transient", 1 }, "Phantom Transient Protect", NormalisableRange<float> (0, 100, 1), 60.0f, pct));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "out", 1 }, "Output", NormalisableRange<float> (-12, 12, 0.1f), 0.0f, db));
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "monitor", 1 }, "Monitor",
                                                         StringArray { "Stereo", "Mono check", "Recovered only", "Phantom center only" }, 0));
@@ -67,6 +68,7 @@ void MidRecoverProcessor::updateEngineParams()
         p.autoOn[b] = v (pid ("auto", b)) > 0.5;
     }
     static const double reactionMs[3] = { 300.0, 80.0, 20.0 };
+    p.transient = v ("transient") / 100.0;
     p.thr = v ("thr"); p.speedMs = reactionMs[juce::jlimit (0, 2, (int) v ("reaction"))]; p.focus = v ("focus"); p.outDb = v ("out");
     p.monitor = (int) v ("monitor");
     p.mode = (int) v ("mode");

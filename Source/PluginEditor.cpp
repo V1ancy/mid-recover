@@ -11,7 +11,7 @@ const char* bandFr[3] = { "Grave", "Médium", "Aigu" };
 const juce::Colour bg (0xff151517), panel (0xff1f1f23), accent (0xff4fd1a1), warn (0xffe0443a),
                    amber (0xffd9902a), textCol (0xffe6e6e6), dim (0xff8a8a90);
 
-constexpr int W = 960, H = 712;
+constexpr int W = 1020, H = 712;
 const float tolValue[3] = { 0.5f, 0.3f, 0.0f };
 const char* tolName[3] = { "Strict", "Équilibré", "Large" };
 const char* reacName[3] = { "Lente", "Moyenne", "Rapide" };
@@ -51,7 +51,8 @@ MidRecoverEditor::MidRecoverEditor (MidRecoverProcessor& p)
     setupKnob (globalKnobs[0], "f1", "Low/Mid", fr ("Fréquence de séparation grave / médium."));
     setupKnob (globalKnobs[1], "f2", "Mid/High", fr ("Fréquence de séparation médium / aigu."));
     setupKnob (globalKnobs[2], "focus", "Focus", fr ("Sélectivité du phantom center. Monte-le si des éléments latéraux s'entendent en Monitor > Phantom center only."));
-    setupKnob (globalKnobs[3], "out", "Output", fr ("Gain de sortie."));
+    setupKnob (globalKnobs[3], "transient", "Transients", fr ("Transient protect : empêche le phantom center d'accentuer les attaques (consonnes, plosives, frappes). Le gain suit le niveau tenu de la voix au lieu de ses crêtes. 0 % : comportement brut ; 50 à 100 % recommandé en mastering."));
+    setupKnob (globalKnobs[4], "out", "Output", fr ("Gain de sortie."));
 
     const char* tolTip[3] = {
         "Strict : protège tôt et garde une image serrée (radio, club, vinyle).",
@@ -203,7 +204,7 @@ void MidRecoverEditor::timerCallback()
     gainMatchDb = proc.engine.meterGainMatchDb.load();
     const float phantomAlpha = param ("mode") > 0.5f ? 1.0f : 0.35f;
     for (int b = 0; b < 3; ++b) { bandKnobs[b][3].slider.setAlpha (phantomAlpha); bandKnobs[b][3].label.setAlpha (phantomAlpha); }
-    globalKnobs[2].slider.setAlpha (phantomAlpha); globalKnobs[2].label.setAlpha (phantomAlpha);
+    for (int k = 2; k <= 3; ++k) { globalKnobs[k].slider.setAlpha (phantomAlpha); globalKnobs[k].label.setAlpha (phantomAlpha); }
 
     const float thr = param ("thr");
     const int reaction = (int) param ("reaction");
@@ -278,8 +279,8 @@ void MidRecoverEditor::resized()
     // ---- global panel: Crossover (2) | Mono Guard (3) | Phantom (1) | Sortie (1)
     auto g = globalPanel.reduced (14, 8);
     g.removeFromTop (22);
-    const int unit = (g.getWidth() - 3 * gap) / 8;
-    const int span[4] = { 2, 3, 1, 2 };
+    const int unit = (g.getWidth() - 3 * gap) / 9;
+    const int span[4] = { 2, 3, 2, 2 };
     int knob = 0;
     for (int grp = 0; grp < 4; ++grp)
     {
