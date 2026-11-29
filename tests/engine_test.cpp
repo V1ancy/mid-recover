@@ -189,6 +189,50 @@ int main()
         check (ratio > 0.9 && ratio < 1.1, "Single band: anti-phase content recovered in mono");
     }
 
+    // Mix 0 % and Bypass: bit-identical even with heavy settings; Mix 50 %: half the correction
+    for (int mode = 0; mode < 2; ++mode)
+    {
+        auto heavy = [&] (Engine::Params& p) { p.mode = mode; p.gainMatch = true; p.outDb = 3;
+            for (int b = 0; b < 3; ++b) { p.width[b] = 0.3; p.recover[b] = 1.5; p.centerDb[b] = 4; p.phantomDb[b] = 2; p.autoOn[b] = true; } };
+        for (int which = 0; which < 2; ++which)
+        {
+            Engine e; e.prepare (sr); Engine::Params p; heavy (p);
+            if (which == 0) { p.mix = 0; p.outDb = 0; } else p.bypass = true;   // Output gain still applies at Mix 0 %
+            e.setParams (p);
+            auto l = L0, r = R0; run (e, l, r);
+            const int D = e.latency(); bool exact = true;
+            for (size_t i = (size_t) D + 48000; i < n; ++i)   // after the 20 ms click-free fade from load
+                if (l[i] != L0[i - (size_t) D] || r[i] != R0[i - (size_t) D]) { exact = false; break; }
+            check (exact, which == 0 ? (mode ? "Mix 0 %, Linear phase: bit-identical with heavy settings" : "Mix 0 %, Zero latency: bit-identical with heavy settings")
+                                     : (mode ? "Bypass, Linear phase: bit-identical (latency-compensated)" : "Bypass, Zero latency: bit-identical"));
+        }
+    }
+    {
+        Engine::Params p; p.centerDb[0] = p.centerDb[1] = p.centerDb[2] = 20 * std::log10 (2.0);   // mid x2
+        Engine e1; e1.prepare (sr); e1.setParams (p);
+        p.mix = 0.5; Engine e2; e2.prepare (sr); e2.setParams (p);
+        auto l1 = L0, r1 = R0, l2 = L0, r2 = R0; run (e1, l1, r1); run (e2, l2, r2);
+        double err = 0;
+        for (size_t i = n / 2; i < n; ++i) err = std::max (err, std::abs ((double) l2[i] - L0[i] - 0.5 * ((double) l1[i] - L0[i])));
+        check (err < 1e-5, "Mix 50 %: exactly half of the correction is added");
+    }
+    // Solo: the three soloed bands add up to the full output (no phantom)
+    {
+        Engine::Params p; p.width[0] = 0.5; p.centerDb[1] = 3; p.recover[2] = 1.6;
+        std::vector<float> sumL (n, 0.0f), sumR (n, 0.0f);
+        for (int s = 1; s <= 3; ++s)
+        {
+            Engine e; e.prepare (sr); Engine::Params q = p; q.solo = s; e.setParams (q);
+            auto l = L0, r = R0; run (e, l, r);
+            for (size_t i = 0; i < n; ++i) { sumL[i] += l[i]; sumR[i] += r[i]; }
+        }
+        Engine e; e.prepare (sr); e.setParams (p);
+        auto l = L0, r = R0; run (e, l, r);
+        double err = 0;
+        for (size_t i = 0; i < n; ++i) err = std::max (err, std::abs ((double) sumL[i] - l[i]) + std::abs ((double) sumR[i] - r[i]));
+        check (err < 1e-4, "Solo: low + mid + high solos add up to the full output");
+    }
+
     std::printf (fails ? "\n%d check(s) failed\n" : "\nall checks passed\n", fails);
     return fails ? 1 : 0;
 }

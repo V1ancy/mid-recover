@@ -194,14 +194,22 @@ public:
         int mode = 0;      // 0 zero latency, 1 linear phase
         bool gainMatch = false;
         bool singleBand = false;   // full spectrum: only the middle band's controls are used
+        double mix = 1.0;          // 0..1: scales every correction (clean parallel processing)
+        bool bypass = false;       // latency-compensated, click-free bypass
+        int solo = 0;              // 0 off, 1 low, 2 mid, 3 high
     };
 
-    std::atomic<float> meterIn[3], meterOut[3], meterAuto[3], meterGainMatchDb;
+    std::atomic<float> meterIn[3], meterOut[3], meterAuto[3], meterGainMatchDb, meterCorr;
+
+    // output samples for the vectorscope (written by the audio thread, read by the GUI)
+    static constexpr int scopeSize = 8192;
+    float scopeL[scopeSize] {}, scopeR[scopeSize] {};
+    std::atomic<int> scopeWrite { 0 };
 
     Engine()
     {
         for (int b = 0; b < 3; ++b) { meterIn[b] = 1; meterOut[b] = 1; meterAuto[b] = 0; }
-        meterGainMatchDb = 0;
+        meterGainMatchDb = 0; meterCorr = 1;
     }
 
     void prepare (double sampleRate)
@@ -237,6 +245,9 @@ public:
         kgm  = 1 - std::exp (-1 / (3.0 * sr));   // gain match: 3 s loudness averaging
         kgs  = 1 - std::exp (-1 / (0.3 * sr));   // gain match: gain glide
         gmIn = gmOut = 0; gm = 1;
+        kfade = 1 - std::exp (-1 / (0.02 * sr));
+        act = P.bypass ? 0.0 : 1.0; mixS = P.mix;
+        cLL = cRR = cLR = 0; sw = 0;
         ksm  = 1 - std::exp (-1 / (0.02 * sr));
         kenv = 1 - std::exp (-1 / (0.05 * sr));
 
@@ -277,6 +288,7 @@ public:
             if ((! p.singleBand || b == 1)
                 && (p.width[b] != 1.0 || p.recover[b] > 1.0 || p.centerDb[b] != 0.0 || p.phantomDb[b] != 0.0 || p.autoOn[b]))
                 neutral = false;
+        if (p.mix == 0.0 || p.bypass) neutral = true;   // nothing is added: gain match stays at unity
     }
 
     int latency() const { return P.mode == 1 ? D : 0; }
@@ -326,8 +338,14 @@ public:
             const double dM = band[0].dm + band[1].dm + band[2].dm;
             const double dS = band[0].ds + band[1].ds + band[2].ds;
 
-            double oL = dryL + dM + dS + pcd;
-            double oR = dryR + dM - dS + pcd;
+            // bypass (click-free fade) and mix: both simply scale the corrections
+            const double tAct = P.bypass ? 0.0 : 1.0;
+            act += (tAct - act) * kfade;  if (std::abs (tAct - act) < 1e-6) act = tAct;
+            mixS += (P.mix - mixS) * kfade; if (std::abs (P.mix - mixS) < 1e-6) mixS = P.mix;
+            const double amt = act * mixS;
+
+            double oL = dryL + amt * (dM + dS + pcd);
+            double oR = dryR + amt * (dM - dS + pcd);
 
             // gain match: slow loudness comparison processed vs dry (latency-aligned)
             gmIn  += (dryL * dryL + dryR * dryR - gmIn) * kgm;
@@ -337,15 +355,34 @@ public:
                 target = (gmIn > 1e-10 && gmOut > 1e-10) ? std::clamp (std::sqrt (gmIn / gmOut), 0.25, 4.0) : gm;
             gm += (target - gm) * kgs;
             if (std::abs (target - gm) < 1e-7) gm = target;   // lands exactly on 1 at neutral
-            if (gm != 1.0 && P.monitor <= 1) { oL *= gm; oR *= gm; }
+            int mon = P.monitor;
+            if (P.bypass && mon >= 2) mon = 0;
 
-            if (P.monitor == 1) { oL = (oL + oR) * 0.5; oR = oL; }
-            else if (P.monitor == 2) { oL = band[0].dl + band[1].dl + band[2].dl; oR = oL; }
-            else if (P.monitor == 3) { oL = pcd; oR = pcd; }
+            // solo: listen to one band only (processed, without phantom centre)
+            if (P.solo > 0 && ! P.singleBand)
+            {
+                const int b = P.solo - 1;
+                const double bm = (b == 0 ? lm : b == 1 ? mm : hm) + amt * band[b].dm;
+                const double bs = (b == 0 ? ls : b == 1 ? ms : hs) + amt * band[b].ds;
+                oL = bm + bs; oR = bm - bs;
+            }
 
-            if (og != 1.0) { oL *= og; oR *= og; }
+            double gTot = (mon <= 1 ? gm : 1.0) * og;
+            if (act != 1.0) gTot = 1.0 + act * (gTot - 1.0);   // bypass also fades gain match / output to unity
+            if (gTot != 1.0) { oL *= gTot; oR *= gTot; }
+
+            // analysis of what is heard in stereo
+            cLL += (oL * oL - cLL) * kenv; cRR += (oR * oR - cRR) * kenv; cLR += (oL * oR - cLR) * kenv;
+            scopeL[sw] = (float) oL; scopeR[sw] = (float) oR; sw = (sw + 1) & (scopeSize - 1);
+
+            if (mon == 1) { oL = (oL + oR) * 0.5; oR = oL; }
+            else if (mon == 2) { oL = (band[0].dl + band[1].dl + band[2].dl) * mixS * og; oR = oL; }
+            else if (mon == 3) { oL = pcd * og; oR = oL; }
+
             left[t] = (float) oL; right[t] = (float) oR;
         }
+        scopeWrite.store (sw);
+        meterCorr = (float) (cLR / std::sqrt (cLL * cRR + 1e-20));
 
         for (int b = 0; b < 3; ++b)
         {
@@ -486,6 +523,8 @@ private:
     int pos = 0, dpos = 0, hp = 0, lastMode = -1;
     double lf1 = -1, lf2 = -1, ff2 = 2500, ksm = 0, kenv = 0, psc = 0, psa = 0, og = 1;
     double kgm = 0, kgs = 0, gmIn = 0, gmOut = 0, gm = 1, pta = 0;
+    double kfade = 0, act = 1, mixS = 1, cLL = 0, cRR = 0, cLR = 0;
+    int sw = 0;
     bool neutral = true;
     double gw[3] { 1, 1, 1 }, gr[3] { 1, 1, 1 }, gc[3] { 1, 1, 1 }, gp[3] {};
     Params P;

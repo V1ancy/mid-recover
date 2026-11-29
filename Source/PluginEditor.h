@@ -3,11 +3,13 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
 
-class MidRecoverEditor : public juce::AudioProcessorEditor, private juce::Timer
+// The whole interface, designed at a fixed base size; the editor scales it.
+class MidRecoverView : public juce::Component, private juce::Timer
 {
 public:
-    explicit MidRecoverEditor (MidRecoverProcessor&);
-    ~MidRecoverEditor() override;
+    explicit MidRecoverView (MidRecoverProcessor&);
+    static constexpr int baseW = 1290, baseH = 712;
+    ~MidRecoverView() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -39,6 +41,7 @@ private:
     void drawPanel (juce::Graphics&, juce::Rectangle<int>, const juce::String& title, const juce::String& sub);
     juce::String bandRange (int band) const;
     void drawTips (juce::Graphics&, juce::Rectangle<int>);
+    void drawAnalysis (juce::Graphics&);
     float param (const juce::String& id) const;
 
     MidRecoverProcessor& proc;
@@ -48,13 +51,21 @@ private:
     juce::ToggleButton autoBtn[3];
     std::unique_ptr<ButtonAtt> autoAtt[3];
 
-    Knob globalKnobs[5];    // f1, f2, focus, transient, out
+    Knob globalKnobs[6];    // f1, f2, focus, transient, out, mix
     juce::TextButton tolBtn[3], reacBtn[3];
 
     juce::ComboBox modeBox, monitorBox;
     std::unique_ptr<ComboAtt> modeAtt, monitorAtt;
     juce::ToggleButton tipsBtn { "Tips" };
     std::unique_ptr<ButtonAtt> tipsAtt;
+    juce::ComboBox presetBox;
+    juce::TextButton abBtn[2], copyBtn, bypassBtn { "Bypass" }, soloBtn[3];
+    std::unique_ptr<ButtonAtt> bypassAtt;
+    std::vector<juce::Point<float>> scopePts;
+    float scopeScale = 0.1f, corrNow = 1;
+    std::vector<float> corrHistory = std::vector<float> (150, 1.0f);
+    int corrPos = 0;
+    juce::Rectangle<int> analysisPanel, scopeArea, historyArea;
     juce::ToggleButton singleBtn { "Single band" };
     std::unique_ptr<ButtonAtt> singleAtt;
     juce::ToggleButton gainMatchBtn { "Gain match" };
@@ -67,5 +78,30 @@ private:
     juce::Rectangle<float> meterArea[3];
     juce::Rectangle<int> bandPanel[3], globalPanel, globalGroup[4], bandSection[3][2], guardRow[2], tipsArea;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MidRecoverEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MidRecoverView)
+};
+
+// Resizable editor: keeps the aspect ratio and scales the view.
+class MidRecoverEditor : public juce::AudioProcessorEditor
+{
+public:
+    explicit MidRecoverEditor (MidRecoverProcessor& p) : AudioProcessorEditor (&p), proc (p), view (p)
+    {
+        addAndMakeVisible (view);
+        setResizable (true, true);
+        setResizeLimits ((int) (MidRecoverView::baseW * 0.6f), (int) (MidRecoverView::baseH * 0.6f),
+                         (int) (MidRecoverView::baseW * 1.6f), (int) (MidRecoverView::baseH * 1.6f));
+        if (auto* c = getConstrainer()) c->setFixedAspectRatio ((double) MidRecoverView::baseW / MidRecoverView::baseH);
+        setSize ((int) (MidRecoverView::baseW * proc.uiScale), (int) (MidRecoverView::baseH * proc.uiScale));
+    }
+
+    void resized() override
+    {
+        const float s = (float) getWidth() / (float) MidRecoverView::baseW;
+        view.setTransform (juce::AffineTransform::scale (s));
+        proc.uiScale = s;
+    }
+
+    MidRecoverProcessor& proc;
+    MidRecoverView view;
 };

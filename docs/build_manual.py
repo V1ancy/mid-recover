@@ -53,7 +53,7 @@ S.append(Spacer(1, 70 * mm))
 S.append(Paragraph("DVIANCE", ParagraphStyle("c1", fontName="BodyB", fontSize=34, leading=40, textColor=INK)))
 S.append(Paragraph("MID RECOVER", ParagraphStyle("c2", fontName="BodyB", fontSize=34, leading=42, textColor=ACCENT)))
 S.append(Spacer(1, 8))
-S.append(Paragraph("Manuel d'utilisation — version 1.3", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
+S.append(Paragraph("Manuel d'utilisation — version 1.4", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
 S.append(Spacer(1, 18))
 S.append(Paragraph("Restauration du mid, compatibilité mono et phantom center, en trois bandes.<br/>"
                    "VST3 (Windows, macOS), AU (macOS) et JSFX (REAPER).",
@@ -89,17 +89,20 @@ P("Les versions VST3 et AU se compilent automatiquement à chaque modification d
 # ------------------------------------------------------------------ 3
 S.append(PageBreak())
 P("3. L'interface", h1)
-img = Image(os.path.join(os.path.dirname(os.path.abspath(__file__)), "MidRecover_interface.png"), width=150 * mm, height=150 * mm * 712 / 1020)
+img = Image(os.path.join(os.path.dirname(os.path.abspath(__file__)), "MidRecover_interface.png"), width=170 * mm, height=170 * mm * 712 / 1290)
 S.append(img)
-S.append(Paragraph("Exemple : signal en opposition de phase, Mono Guard actif sur le médium et l'aigu, Recover à 150 % sur le grave, Gain match actif.", small))
-P("L'interface se lit de haut en bas. La <b>barre du haut</b> réunit la case Single band, le mode de traitement, le menu Monitor (ce que vous "
-  "écoutez) et l'interrupteur Tips. Viennent ensuite <b>trois cadres de bande</b>, grave, médium et aigu ; leur titre "
+S.append(Paragraph("Exemple : Mono Guard actif sur le médium et l'aigu, Recover à 150 % sur le grave, Gain match actif. À droite, le vectorscope et l'historique de corrélation.", small))
+P("L'interface se lit de haut en bas. La <b>barre du haut</b> réunit les presets, le comparateur A/B, la case Single "
+  "band, le Bypass, le mode de traitement, le menu Monitor (ce que vous écoutez) et l'interrupteur Tips. Viennent ensuite <b>trois cadres de bande</b>, grave, médium et aigu ; leur titre "
   "indique la plage de fréquences réelle, mise à jour quand vous déplacez les crossovers. Chaque cadre contient le "
-  "vumètre de la bande, la case Guard et quatre boutons rangés en deux sections : IMAGE (Width, Recover) et CENTRE "
+  "vumètre de la bande, un bouton S (solo), la case Guard et quatre boutons rangés en deux sections : IMAGE (Width, Recover) et CENTRE "
   "(Center, Phantom). Ces boutons n'agissent que sur leur bande.")
 P("Le cadre <b>GLOBAL</b> rassemble les réglages communs aux trois bandes : les deux fréquences de séparation, la "
   "tolérance et la réaction du Mono Guard, le Focus et la protection des transitoires du phantom center, le gain de sortie et le Gain match. Tout en bas, le "
-  "<b>panneau Tips</b> donne un diagnostic en temps réel.")
+  "<b>panneau Tips</b> donne un diagnostic en temps réel. Le cadre <b>ANALYSE</b>, à droite, montre le vectorscope et "
+  "l'historique de corrélation (chapitre 9).")
+P("La fenêtre est redimensionnable : tirez son coin inférieur droit. Les proportions sont conservées, de 60 à 160 % de "
+  "la taille d'origine, et la taille est mémorisée avec le projet.")
 
 P("Lire le vumètre de corrélation", h2)
 P("Chaque bande a un vumètre gradué de +1 à −1. En haut (+1), la bande est parfaitement mono ; au milieu (0), gauche et "
@@ -150,6 +153,9 @@ table([
     ["Output", "−12 à +12 dB", "0 dB", "Gain de sortie"],
     ["Gain match", "Off / On", "Off", "Compensation automatique du niveau"],
     ["Single band", "Off / On", "Off", "Spectre complet via la bande centrale"],
+    ["Mix", "0 à 100 %", "100 %", "Dosage global du traitement (parallèle)"],
+    ["Bypass", "Off / On", "Off", "Signal d'origine, latence compensée"],
+    ["Solo", "Off, Low, Mid, High", "Off", "Écoute d'une seule bande"],
 ], [28 * mm, 42 * mm, 22 * mm, 78 * mm])
 
 # ------------------------------------------------------------------ 5
@@ -233,7 +239,33 @@ P("La mesure étant lente, la compensation met quelques secondes à se stabilise
   "voulu : un auto-gain rapide ferait pomper le son. Pour l'export final, vous pouvez la garder active ou la désactiver "
   "et ajuster Output à la main.", note)
 
-P("9. Monitor et Tips", h1)
+P("9. Comparer et analyser", h1)
+P("<b>Bypass.</b> Le bouton Bypass, dans la barre du haut, fait entendre le signal d'origine pour comparer. Il est "
+  "compensé en latence, donc la comparaison reste calée dans le temps même en Linear phase, et il passe par un fondu "
+  "de 20 ms pour éviter les clics. Il neutralise aussi Gain match et Output : vous comparez le traitement, pas un "
+  "changement de volume. Le bypass de votre DAW utilise le même mécanisme.")
+P("<b>Mix.</b> Dans le groupe SORTIE, Mix dose l'ensemble du traitement, de 0 % (signal d'origine) à 100 %. Seules les "
+  "corrections sont dosées : c'est un vrai traitement parallèle, sans filtrage en peigne, même en Linear phase, ce "
+  "qu'un mélange sec/traité classique ne permet pas. Vous pouvez par exemple régler franchement, puis ne garder que "
+  "30 à 50 % de l'effet. Le gain Output reste appliqué à 0 %.")
+P("<b>Solo.</b> Le bouton S de chaque bande fait entendre cette bande seule, traitée, sans le phantom center. Recliquez "
+  "pour revenir à l'écoute complète. C'est le moyen le plus rapide de repérer où se trouve un problème de largeur et de "
+  "placer les crossovers. Le solo n'existe pas en Single band.")
+P("<b>Presets et A/B.</b> Le menu Presets propose des points de départ : Init (tout au neutre), Mastering sûr, Grave "
+  "mono, Voix devant, Synthé trop large, Élargir sans perte mono et Mono Guard partout. Un preset remet d'abord tout au "
+  "neutre, sauf Tips et Bypass. Les boutons A et B sont deux mémoires de réglages : cliquez sur l'autre lettre pour "
+  "basculer, le réglage en cours étant mémorisé automatiquement. Le bouton A → B (ou B → A) copie le réglage en cours "
+  "dans l'autre mémoire. Les mémoires A/B durent le temps de la session.")
+P("<b>Vectorscope.</b> Le cadre ANALYSE montre le signal de sortie tel que vous l'entendez en stéréo. Un signal mono "
+  "forme une ligne verticale (axe M) ; plus l'image est large, plus le nuage s'étale ; un nuage qui penche vers "
+  "l'horizontale (axe S) signale du contenu en opposition de phase, qui s'annulera en mono. Les diagonales L et R "
+  "indiquent les sons pannés à fond.")
+P("<b>Historique de corrélation.</b> Sous le vectorscope, la courbe retrace la corrélation globale de sortie sur les "
+  "cinq dernières secondes, avec la tolérance du Mono Guard en orange. Elle distingue un problème ponctuel, comme un "
+  "effet sur quelques notes que Guard suffit à traiter, d'un problème permanent, qu'il vaut mieux corriger avec Width "
+  "et Recover.")
+
+P("10. Monitor et Tips", h1)
 P("Le menu <b>Monitor</b> propose quatre écoutes. <b>Stereo</b> est l'écoute normale. <b>Mono check</b> somme la sortie en "
   "mono pour vérifier la compatibilité. <b>Recovered only</b> fait entendre uniquement ce que Recover et Mono Guard "
   "réinjectent dans le centre, pratique pour doser. <b>Phantom center only</b> fait entendre le centre extrait (mode "
@@ -243,7 +275,7 @@ P("Quand <b>Tips</b> est activé, chaque réglage affiche une info-bulle au surv
   "départ. Il indique aussi ce que fait le Mono Guard (par exemple « Médium : Guard rétrécit de 35 % pour tenir la "
   "tolérance Équilibré »), et rappelle quand le phantom center est inactif à cause du mode.")
 
-P("10. Méthodes de travail", h1)
+P("11. Méthodes de travail", h1)
 P("Rattraper une source trop large", h2)
 P("Placez Mid Recover sur la piste ou le bus concerné. Repérez la bande dont le trait blanc est bas ou sous zéro. "
   "Laissez Recover à 100 % et descendez Width de cette bande jusqu'à ce que la barre repasse au vert, en général entre 30 "
@@ -253,12 +285,12 @@ P("Un grave mono et solide", h2)
 P("Réglez Low/Mid entre 100 et 200 Hz et Width de la bande grave entre 0 et 20 %. Le bas du spectre devient compact, "
   "plus puissant sur les petits systèmes et compatible avec la gravure vinyle.")
 P("Sécuriser un master", h2)
-P("Passez en Linear phase. Cochez Guard sur les trois bandes avec la tolérance Équilibré et la réaction Lente : le "
+P("Partez du preset Mastering sûr, ou passez en Linear phase et cochez Guard sur les trois bandes avec la tolérance Équilibré et la réaction Lente : le "
   "plugin n'interviendra que sur les passages problématiques. Si besoin, ajustez le centre avec Phantom par petites "
-  "touches, après avoir vérifié l'extraction en Phantom center only. Un dernier passage en Mono check confirme le "
-  "résultat.")
+  "touches, après avoir vérifié l'extraction en Phantom center only. Comparez avec Bypass, dosez avec Mix si besoin, "
+  "et un dernier passage en Mono check confirme le résultat.")
 
-P("11. Questions fréquentes", h1)
+P("12. Questions fréquentes", h1)
 P("<b>Pourquoi Recover ne change rien ?</b> Jusqu'à 100 %, il ne s'applique qu'au Side retiré : laissez Width sous "
   "100 %, activez Guard, ou montez Recover au-delà de 100 %. Et si la source est simplement pannée, ou déjà compatible "
   "mono, il n'y a rien à récupérer, c'est voulu.")
@@ -272,7 +304,7 @@ P("<b>Pourquoi le niveau bouge-t-il lentement après un réglage ?</b> C'est Gai
   "secondes. Désactivez-le si vous préférez régler le niveau vous-même.")
 P("<b>Le plugin accepte-t-il le mono ?</b> Non, il est conçu pour une entrée et une sortie stéréo.")
 S.append(Spacer(1, 16))
-P("DVIANCE Mid Recover 1.3 — DVIANCE, Bruxelles.", small)
+P("DVIANCE Mid Recover 1.4 — DVIANCE, Bruxelles.", small)
 
 
 # ------------------------------------------------------------------ page decoration

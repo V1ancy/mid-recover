@@ -52,6 +52,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout MidRecoverProcessor::createL
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "tips", 1 }, "Tips", true));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "gainmatch", 1 }, "Gain Match", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "single", 1 }, "Single Band", false));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "mix", 1 }, "Mix", NormalisableRange<float> (0, 100, 1), 100.0f, pct));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "bypass", 1 }, "Bypass", false));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "solo", 1 }, "Solo", StringArray { "Off", "Low", "Mid", "High" }, 0));
     return layout;
 }
 
@@ -75,6 +78,9 @@ void MidRecoverProcessor::updateEngineParams()
     p.mode = (int) v ("mode");
     p.gainMatch = v ("gainmatch") > 0.5;
     p.singleBand = v ("single") > 0.5;
+    p.mix = v ("mix") / 100.0;
+    p.bypass = v ("bypass") > 0.5;
+    p.solo = (int) v ("solo");
     engine.setParams (p);
 
     if (engine.latency() != getLatencySamples())
@@ -105,15 +111,98 @@ void MidRecoverProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
 
 void MidRecoverProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
-    if (auto xml = apvts.copyState().createXml())
+    auto state = apvts.copyState();
+    state.setProperty ("uiScale", uiScale, nullptr);
+    if (auto xml = state.createXml())
         copyXmlToBinary (*xml, dest);
+}
+
+juce::StringArray MidRecoverProcessor::presetNames()
+{
+    return { juce::String::fromUTF8 ("Init (neutre)"), juce::String::fromUTF8 ("Mastering sûr"), "Grave mono",
+             "Voix devant", juce::String::fromUTF8 ("Synthé trop large"), "Elargir sans perte mono",
+             "Mono Guard partout" };
+}
+
+void MidRecoverProcessor::applyPreset (int index)
+{
+    auto set = [this] (const juce::String& id, float value)
+    {
+        if (auto* prm = apvts.getParameter (id))
+        {
+            prm->beginChangeGesture();
+            prm->setValueNotifyingHost (prm->convertTo0to1 (value));
+            prm->endChangeGesture();
+        }
+    };
+
+    // start from defaults (keeps Tips and Bypass as they are)
+    for (auto* p : getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p))
+            if (ranged->getParameterID() != "tips" && ranged->getParameterID() != "bypass")
+            {
+                ranged->beginChangeGesture();
+                ranged->setValueNotifyingHost (ranged->getDefaultValue());
+                ranged->endChangeGesture();
+            }
+
+    switch (index)
+    {
+        case 1:   // Mastering sur
+            set ("mode", 1); set ("gainmatch", 1); set ("thr", 0.3f); set ("reaction", 0);
+            for (auto b : { "low", "mid", "high" }) set (juce::String ("auto_") + b, 1);
+            set ("width_low", 60); set ("transient", 60);
+            break;
+        case 2:   // Grave mono
+            set ("f1", 150); set ("width_low", 10);
+            break;
+        case 3:   // Voix devant
+            set ("mode", 1); set ("gainmatch", 1); set ("phantom_mid", 1.5f); set ("phantom_high", 0.7f);
+            set ("transient", 70); set ("focus", 4.5f);
+            break;
+        case 4:   // Synthe trop large
+            set ("width_mid", 60); set ("width_high", 70); set ("width_low", 40);
+            set ("auto_mid", 1); set ("auto_high", 1); set ("reaction", 1);
+            break;
+        case 5:   // Elargir sans perte mono
+            set ("width_low", 50); set ("width_mid", 130); set ("width_high", 140);
+            set ("recover_mid", 150); set ("recover_high", 160); set ("gainmatch", 1);
+            break;
+        case 6:   // Mono Guard partout
+            for (auto b : { "low", "mid", "high" }) set (juce::String ("auto_") + b, 1);
+            set ("thr", 0.3f); set ("reaction", 1);
+            break;
+        default: break;
+    }
+}
+
+void MidRecoverProcessor::selectAB (int slot)
+{
+    if (slot == currentAB) return;
+    abState[currentAB] = apvts.copyState();
+    if (abState[slot].isValid())
+    {
+        const bool tips = apvts.getRawParameterValue ("tips")->load() > 0.5f;
+        apvts.replaceState (abState[slot].createCopy());
+        if (auto* t = apvts.getParameter ("tips")) t->setValueNotifyingHost (tips ? 1.0f : 0.0f);
+    }
+    currentAB = slot;
+}
+
+void MidRecoverProcessor::copyToOtherSlot()
+{
+    abState[1 - currentAB] = apvts.copyState();
 }
 
 void MidRecoverProcessor::setStateInformation (const void* data, int size)
 {
     if (auto xml = getXmlFromBinary (data, size))
         if (xml->hasTagName (apvts.state.getType()))
-            apvts.replaceState (juce::ValueTree::fromXml (*xml));
+        {
+            auto state = juce::ValueTree::fromXml (*xml);
+            uiScale = juce::jlimit (0.6f, 1.6f, (float) (double) state.getProperty ("uiScale", 1.0));
+            apvts.replaceState (state);
+        }
 }
 
 juce::AudioProcessorEditor* MidRecoverProcessor::createEditor() { return new MidRecoverEditor (*this); }

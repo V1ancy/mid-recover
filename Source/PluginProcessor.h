@@ -31,6 +31,20 @@ public:
     void setStateInformation (const void*, int) override;
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+    juce::AudioProcessorParameter* getBypassParameter() const override { return apvts.getParameter ("bypass"); }
+
+    // factory presets
+    static juce::StringArray presetNames();
+    void applyPreset (int index);
+
+    // A/B comparison (session only)
+    void selectAB (int slot);
+    void copyToOtherSlot();
+    int currentAB = 0;
+    juce::ValueTree abState[2];
+
+    // editor size
+    float uiScale = 1.0f;
 
     juce::AudioProcessorValueTreeState apvts;
     dmr::Engine engine;

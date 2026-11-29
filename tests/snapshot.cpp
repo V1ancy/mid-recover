@@ -26,9 +26,11 @@ int main (int argc, char** argv)
     }
     std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
     auto* e = ed.get();
-    static_cast<MidRecoverEditor*> (e)->timerCallback();
-    juce::Image img (juce::Image::ARGB, e->getWidth(), e->getHeight(), true);
-    { juce::Graphics g (img); e->paintEntireComponent (g, true); }
+    for (int k = 0; k < 40; ++k) { for (int i = 0; i < 512; ++i) { float a = rnd.nextFloat() - 0.5f, b = rnd.nextFloat() - 0.5f; buf.setSample (0, i, a + 0.3f * b); buf.setSample (1, i, (k % 20 < 10 ? -a : a * 0.4f) + 0.3f * b); } p->processBlock (buf, midi); static_cast<MidRecoverEditor*> (e)->view.timerCallback(); }
+    auto& v = static_cast<MidRecoverEditor*> (e)->view;
+    std::printf ("editor %dx%d\n", e->getWidth(), e->getHeight());
+    juce::Image img (juce::Image::ARGB, v.getWidth(), v.getHeight(), true);
+    { juce::Graphics g (img); v.paintEntireComponent (g, true); }
     juce::File out (argc > 1 ? argv[1] : "/tmp/ui.png"); out.deleteFile();
     juce::FileOutputStream os (out); juce::PNGImageFormat().writeImageToStream (img, os);
     std::printf ("latency %d\n", p->getLatencySamples());
