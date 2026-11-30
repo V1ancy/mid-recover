@@ -78,7 +78,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Configure (Release with symbols)
-        run: cmake -B build-dbg -DMIDRECOVER_JUCE_TAG=${{ matrix.juce }} "-DCMAKE_CXX_FLAGS_RELEASE=/O2 /Ob2 /DNDEBUG /Zi" "-DCMAKE_SHARED_LINKER_FLAGS_RELEASE=/DEBUG /OPT:REF /OPT:ICF" "-DCMAKE_MODULE_LINKER_FLAGS_RELEASE=/DEBUG /OPT:REF /OPT:ICF"
+        run: cmake -B build-dbg "-DMIDRECOVER_JUCE_TAG=${{ matrix.juce }}" "-DCMAKE_CXX_FLAGS_RELEASE=/O2 /Ob2 /DNDEBUG /Zi" "-DCMAKE_SHARED_LINKER_FLAGS_RELEASE=/DEBUG /OPT:REF /OPT:ICF" "-DCMAKE_MODULE_LINKER_FLAGS_RELEASE=/DEBUG /OPT:REF /OPT:ICF"
       - name: Build (Release)
         run: cmake --build build-dbg --config Release --target MidRecover_VST3 --parallel
       - name: pluginval with crash dump
