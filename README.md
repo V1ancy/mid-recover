@@ -15,9 +15,12 @@ Windows : copier `DVIANCE Mid Recover.vst3` dans `C:\Program Files\Common Files\
 macOS : copier le `.vst3` dans `~/Library/Audio/Plug-Ins/VST3` (et le `.component` dans `Components`),
 puis, le plugin n'étant pas signé : `xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/DVIANCE\ Mid\ Recover.vst3`
 
+## Validation
+Chaque build passe pluginval (niveau 10) sur Windows et macOS, et auval pour la version AU. La version macOS est signée ad hoc.
+
 ## Tests du moteur
 `c++ -O2 -std=c++17 -ISource tests/engine_test.cpp -o engine_test && ./engine_test`
 
 Manuel : `docs/DVIANCE_MidRecover_Manuel.pdf` (aussi inclus dans les artifacts de chaque build).
 
-La version JSFX d'origine est dans `jsfx/` (sans Recover > 100 % ni Gain match).
+La version JSFX d'origine est dans `jsfx/` (ancienne version, plus maintenue).

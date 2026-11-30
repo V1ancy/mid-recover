@@ -53,7 +53,7 @@ S.append(Spacer(1, 70 * mm))
 S.append(Paragraph("DVIANCE", ParagraphStyle("c1", fontName="BodyB", fontSize=34, leading=40, textColor=INK)))
 S.append(Paragraph("MID RECOVER", ParagraphStyle("c2", fontName="BodyB", fontSize=34, leading=42, textColor=ACCENT)))
 S.append(Spacer(1, 8))
-S.append(Paragraph("Manuel d'utilisation — version 1.5", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
+S.append(Paragraph("Manuel d'utilisation — version 1.6", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
 S.append(Spacer(1, 18))
 S.append(Paragraph("Restauration du mid, compatibilité mono et phantom center, en trois bandes.<br/>"
                    "VST3 (Windows, macOS), AU (macOS) et JSFX (REAPER).",
@@ -122,6 +122,12 @@ P("<b>Recover</b> va de 0 à 200 %. Jusqu'à 100 %, il décide du sort du Side r
   "de filtrage. Recover est intelligent : il ne récupère que la part du Side qui s'annulerait réellement en mono. Une "
   "source simplement pannée sur un côté ne prend donc pas de niveau quand vous la rétrécissez ; une source en "
   "opposition de phase, elle, retrouve tout son niveau.")
+P("En Linear phase, ce qui est replié au centre subit une rotation exacte de 90° : l'image reste parfaitement "
+  "symétrique, quelle que soit la largeur, et la récupération reste complète jusqu'à 25 Hz environ (−0,7 dB à 20 Hz). "
+  "En Zero latency, faute de latence, cette rotation n'est pas possible et le plugin utilise un décorrélateur. Sur des "
+  "sons tenus et une largeur intermédiaire (Width entre 10 et 90 % avec Recover), certaines notes peuvent alors se "
+  "décaler à gauche ou à droite. Pour ce type de réglage sur des pads ou des accords, préférez le mode Linear phase. "
+  "À Width 0 % ou 100 %, le problème ne se pose pas.", note)
 P("Au-delà de 100 %, Recover renforce en mono ce qui s'y annule, même avec Width à 100 % : un pad très large ou une "
   "réverbération qui disparaît sur une enceinte mono redevient présent. À 200 %, ce contenu est restitué en mono à son "
   "niveau stéréo d'origine, et jusqu'à +6 dB au-dessus si la bande est aussi rétrécie. En stéréo, on ajoute au centre "
@@ -191,13 +197,18 @@ P("<b>Zero latency</b> est le mode par défaut. Il n'ajoute aucun retard, ce qui
   "en jeu live. Les bandes sont séparées par un crossover complémentaire : elles se ré-additionnent toujours exactement "
   "au signal d'origine. Ses pentes sont plus douces que celles d'un crossover classique, ce qui reste en général "
   "inaudible pour un traitement d'image stéréo. Le phantom center n'est pas disponible dans ce mode.")
-P("<b>Linear phase</b> utilise des filtres FIR à phase linéaire, avec une séparation de plus de 110 dB entre les bandes et "
+P("<b>Linear phase</b> utilise des filtres FIR à phase linéaire, avec une séparation de plus de 100 dB entre les bandes et "
   "aucune rotation de phase, ainsi que l'analyse spectrale du phantom center. Il ajoute une latence de 4096 échantillons "
   "à 44,1 et 48 kHz (environ 93 et 85 ms), et du double ou du quadruple d'échantillons aux fréquences plus élevées, pour "
   "une durée équivalente. Le plugin annonce cette latence à votre DAW, qui la compense automatiquement. Comme tout "
   "traitement à phase linéaire, il peut produire un léger pré-écho sur les transitoires très marqués quand on pousse "
-  "fort les réglages. Si votre DAW ne recompense pas immédiatement la latence après un changement de mode en cours de "
-  "lecture, relancez simplement la lecture.")
+  "fort les réglages. Il consomme plus de ressources que le mode Zero latency, environ 5 % d'un cœur à 48 kHz.")
+P("<b>Changer de mode en cours de lecture</b> se fait sans clic : le son s'efface en 10 ms, le moteur change, puis le "
+  "son revient en fondu. En passant en Linear phase, il y a en plus un court silence (la durée de la latence, environ "
+  "85 ms) le temps que le moteur se remplisse. La latence annoncée au DAW change aussi : si votre DAW ne la recompense "
+  "pas immédiatement, relancez simplement la lecture. En Linear phase, <b>déplacer un crossover</b> est également sans "
+  "clic : les nouveaux filtres sont préparés en arrière-plan puis prennent le relais en fondu. Le changement s'entend "
+  "donc environ 0,2 s après le geste, et une automation rapide est suivie par paliers successifs.")
 P("<b>Single band.</b> La case Single band, dans la barre du haut, désactive le multibande. Seule la bande centrale "
   "reste active, renommée FULL : ses réglages, son vumètre et son Guard s'appliquent alors au spectre complet, sans "
   "aucun crossover. Les bandes grave et aigu, ainsi que les fréquences de séparation, sont grisées et ignorées, mais "
@@ -307,9 +318,11 @@ P("<b>Le phantom center fait ressortir les attaques de la voix ?</b> Montez Tran
   "éventuellement baissez un peu le Focus.")
 P("<b>Pourquoi le niveau bouge-t-il lentement après un réglage ?</b> C'est Gain match qui se recale sur quelques "
   "secondes. Désactivez-le si vous préférez régler le niveau vous-même.")
+P("<b>Quelle version ai-je ?</b> Le numéro est affiché à côté du nom du plugin, en haut à gauche. Il change à "
+  "chaque mise à jour, ce qui permet aussi à votre DAW de détecter la nouvelle version.")
 P("<b>Le plugin accepte-t-il le mono ?</b> Non, il est conçu pour une entrée et une sortie stéréo.")
 S.append(Spacer(1, 16))
-P("DVIANCE Mid Recover 1.5 — DVIANCE, Bruxelles.", small)
+P("DVIANCE Mid Recover 1.6 — DVIANCE, Bruxelles.", small)
 
 
 # ------------------------------------------------------------------ page decoration

@@ -263,6 +263,77 @@ int main()
         check (std::abs (c2) < 0.1 && w2 < 0.08, "Mono Guard: steady correction to the tolerance on anti-phase content");
     }
 
+    // Recover image symmetry: Width 50 % + Recover on anti-phase tones, left vs right level
+    {
+        auto tilt = [&] (int mode, double f)
+        {
+            Engine e; e.prepare (sr); Engine::Params p; p.mode = mode;
+            for (int b = 0; b < 3; ++b) { p.width[b] = 0.5; p.recover[b] = 1; }
+            e.setParams (p);
+            const size_t n5 = 3 * 48000;
+            std::vector<float> l (n5), r (n5);
+            for (size_t i = 0; i < n5; ++i) { l[i] = 0.3f * (float) std::sin (2 * dmr::kPi * f * i / sr); r[i] = -l[i]; }
+            run (e, l, r);
+            return 20 * std::log10 (rms (l, n5 / 2, n5) / rms (r, n5 / 2, n5));
+        };
+        double worstZ = 0, worstL = 0;
+        for (double f : { 100.0, 500.0, 2000.0, 8000.0 })
+        {
+            const double z = tilt (0, f), li = tilt (1, f);
+            std::printf ("      %5.0f Hz: L/R imbalance %+.2f dB zero latency, %+.2f dB linear phase\n", f, z, li);
+            worstZ = std::max (worstZ, std::abs (z)); worstL = std::max (worstL, std::abs (li));
+        }
+        check (worstL < 0.2, "Linear phase: Recover keeps the image symmetric (true 90-degree rotation)");
+    }
+
+    // Moving a crossover in Linear phase: crossfade between kernel sets, no click
+    {
+        Engine e; e.prepare (sr); Engine::Params p; p.mode = 1; p.width[0] = 0; p.recover[0] = 1;
+        e.setParams (p);
+        const size_t n6 = 3 * 48000;
+        std::vector<float> l (n6), r (n6);
+        for (size_t i = 0; i < n6; ++i)
+        {
+            const double a = 0.25 * std::sin (2 * dmr::kPi * 110 * i / sr), b = 0.25 * std::sin (2 * dmr::kPi * 330 * i / sr);
+            l[i] = (float) (a + b); r[i] = (float) (0.2 * a - b);
+        }
+        double maxJump = 0, steadyJump = 0;
+        float prevL = 0;
+        for (size_t i = 0; i < n6; i += 256)
+        {
+            if (i >= n6 / 3 && i < n6 / 3 + 256) { p.f1 = 500; e.setParams (p); }   // crossover jumps 180 -> 500 Hz
+            e.process (l.data() + i, r.data() + i, (int) std::min<size_t> (256, n6 - i));
+            for (size_t k = i; k < std::min (n6, i + 256); ++k)
+            {
+                const double j = std::abs ((double) l[k] - prevL); prevL = l[k];
+                if (k > 48000 / 2 && k < n6 / 3) steadyJump = std::max (steadyJump, j);
+                if (k >= n6 / 3) maxJump = std::max (maxJump, j);
+            }
+        }
+        std::printf ("      crossover move: max step %.4f (steady %.4f)\n", maxJump, steadyJump);
+        check (maxJump < steadyJump * 1.6, "Linear phase: moving a crossover is click-free");
+    }
+
+    // Switching mode during playback: fade out / in, no click, then bit-exact again
+    {
+        Engine e; e.prepare (sr); Engine::Params p; e.setParams (p);
+        const size_t n7 = 2 * 48000;
+        std::vector<float> l (n7), r (n7);
+        for (size_t i = 0; i < n7; ++i) { l[i] = 0.5f * (float) std::sin (2 * dmr::kPi * 100 * i / sr); r[i] = 0.5f * (float) std::sin (2 * dmr::kPi * 150 * i / sr); }
+        auto x = l, y = r;
+        double maxJump = 0; float prev = 0;
+        for (size_t i = 0; i < n7; i += 256)
+        {
+            if (i == 48000 / 4 * 256 / 256 - (48000 / 4) % 256) { p.mode = 1; e.setParams (p); }
+            e.process (l.data() + i, r.data() + i, (int) std::min<size_t> (256, n7 - i));
+            for (size_t k = i; k < std::min (n7, i + 256); ++k) { maxJump = std::max (maxJump, (double) std::abs (l[k] - prev)); prev = l[k]; }
+        }
+        const int D = e.latency(); bool exact = true;
+        for (size_t i = n7 / 2; i < n7; ++i) if (l[i] != x[i - (size_t) D] || r[i] != y[i - (size_t) D]) { exact = false; break; }
+        std::printf ("      mode switch: max step %.4f (signal max step %.4f)\n", maxJump, 0.5 * 2 * dmr::kPi * 100 / sr);
+        check (maxJump < 0.012 && exact, "Mode switch during playback: click-free, then bit-identical with the new latency");
+    }
+
     std::printf (fails ? "\n%d check(s) failed\n" : "\nall checks passed\n", fails);
     return fails ? 1 : 0;
 }

@@ -158,7 +158,9 @@ struct Band
         return lo / ws;
     }
 
-    void run (double m, double s, double wt, double rt, double ct, bool autoOn, const Globals& g)
+    // hm / hs: 90-degree rotated mid / side of the band (Linear phase only, useH = true)
+    void run (double m, double s, double wt, double rt, double ct, bool autoOn, const Globals& g,
+              double hm = 0, double hs = 0, bool useH = false)
     {
         smooth (ws, wt, g.ksm); smooth (rs, rt, g.ksm); smooth (cs, ct, g.ksm);
 
@@ -189,7 +191,8 @@ struct Band
         // that part is recovered, decorrelated, into the mid.
         const double al = std::clamp (ems / (em + 1e-12), -1.0, 1.0);
         double sp = s - al * m;
-        for (auto& a : ap) sp = a (sp);
+        for (auto& a : ap) sp = a (sp);           // zero latency: decorrelating allpass (keeps running)
+        if (useH) sp = hs - al * hm;             // linear phase: exact 90-degree rotation -> symmetric image
         // up to 100 %: fold back the side removed by Width / Mono Guard.
         // above 100 %: extra mono reinforcement of the cancelling part, even at full width.
         const double inj = (std::min (rs, 1.0) * std::max (0.0, 1 - we) + std::max (0.0, rs - 1.0)) * sp;
@@ -241,17 +244,21 @@ public:
     {
         sr = sampleRate;
         const int mult = sr > 100000 ? 4 : sr > 50000 ? 2 : 1;
-        N  = 8192 * mult;     // FIR engine FFT size
-        L  = 4096 * mult - 1; // FIR length (odd, symmetric)
-        c  = (L - 1) / 2;     // FIR centre
-        Ns = 4096 * mult;     // STFT size (phantom centre)
-        H  = Ns / 4;          // hop, 75 % overlap
-        B  = Ns - c;          // block size so that FIR latency == STFT latency
-        D  = B + c;           // total latency in Linear phase mode (== Ns)
+        N  = 8192 * mult;          // FIR engine FFT size
+        L  = 3072 * mult - 1;      // band FIR length (odd, symmetric)
+        c  = (L - 1) / 2;          // band FIR centre
+        Lh = 3072 * mult - 1;      // Hilbert FIR length (odd): long enough to rotate down to ~25 Hz
+        ch = (Lh - 1) / 2;         // Hilbert centre
+        Ns = 4096 * mult;          // STFT size (phantom centre)
+        H  = Ns / 4;               // hop, 75 % overlap
+        B  = Ns - c - ch;          // block size so that FIR latency == STFT latency
+        D  = B + c + ch;           // total latency in Linear phase mode (== Ns)
+        const int kernelLen = L + Lh - 1;
+        needBlocks = (kernelLen - 2) / B + 2;   // blocks before a freshly started kernel set is exact
+        xfLen = 2 * B;
 
         fftN.init (N); fftS.init (Ns);
-        for (auto& k : K) k.assign ((size_t) N, 0.0);
-        for (auto& a : A) a.assign ((size_t) N, 0.0);
+        for (auto& set : ola) { for (auto& k : set.K) k.assign ((size_t) N, 0.0); for (auto& a : set.A) a.assign ((size_t) N, 0.0); }
         W.assign ((size_t) N, 0.0); T.assign ((size_t) N, 0.0);
         inM.assign ((size_t) B, 0.0); inS.assign ((size_t) B, 0.0);
         dlyL.assign ((size_t) D, 0.0); dlyR.assign ((size_t) D, 0.0);
@@ -275,25 +282,22 @@ public:
         cLL = cRR = cLR = 0; sw = 0;
         ksm  = 1 - std::exp (-1 / (0.02 * sr));
         kenv = 1 - std::exp (-1 / (0.05 * sr));
+        modeStep = 1.0 / (0.01 * sr);            // 10 ms fades when the mode changes
 
         for (auto& b : band) b.reset();
         xM.reset(); xS.reset();
-        lastMode = -1; lf1 = lf2 = -1;
-        resetLinear();
+        zf1 = P.f1; zf2 = std::max (P.f2, P.f1 * 2);
+        fresh = true;
+        enterMode (P.mode);
+        modeState = 0; modeGain = 1;
     }
 
     void setParams (const Params& p)
     {
         P = p;
         ff2 = std::max (p.f2, p.f1 * 2);
-        xM.set (p.f1, ff2, sr); xS.set (p.f1, ff2, sr);
-
-        if (p.mode != lastMode) { resetLinear(); lf1 = -1; lastMode = p.mode; }
-        if (p.mode == 1 && (std::abs (p.f1 - lf1) > 0.01 || std::abs (ff2 - lf2) > 0.01))
-        {
-            designKernels(); designWeights();
-            lf1 = p.f1; lf2 = ff2;
-        }
+        if (fresh && p.mode != activeMode) enterMode (p.mode);   // nothing played yet: switch at once
+        if (std::abs (p.f1 - wf1) > 0.01 || std::abs (ff2 - wf2) > 0.01) { designWeights(); wf1 = p.f1; wf2 = ff2; }
 
         for (int b = 0; b < 3; ++b)
         {
@@ -317,17 +321,29 @@ public:
         if (p.mix == 0.0 || p.bypass) neutral = true;   // nothing is added: gain match stays at unity
     }
 
-    int latency() const { return P.mode == 1 ? D : 0; }
+    int latency() const { return activeMode == 1 ? D : 0; }
 
     void process (float* left, float* right, int numSamples)
     {
+        fresh = false;
+
+        // zero-latency crossover: glide the frequencies instead of jumping (no zipper when they move)
+        zf1 += (P.f1 - zf1) * 0.3; zf2 += (ff2 - zf2) * 0.3;
+        if (std::abs (P.f1 - zf1) < 0.01) zf1 = P.f1;
+        if (std::abs (ff2 - zf2) < 0.01) zf2 = ff2;
+        xM.set (zf1, zf2, sr); xS.set (zf1, zf2, sr);
+
+        if (P.mode != activeMode && modeState == 0) modeState = 1;   // fade out, switch, fade in
+
         for (int t = 0; t < numSamples; ++t)
         {
             const double inL = left[t], inR = right[t];
             const double m = (inL + inR) * 0.5, s = (inL - inR) * 0.5;
             double lm, ls, mm, ms, hm, hs, dryL, dryR, pcd = 0;
+            double rl[2] {}, rm[2] {}, rh[2] {};   // 90-degree rotated (mid, side) per band
+            const bool linear = activeMode == 1;
 
-            if (P.mode == 0)
+            if (! linear)
             {
                 xM.run (m); xS.run (s);
                 lm = xM.lo; mm = xM.mi; hm = xM.hi;
@@ -337,9 +353,20 @@ public:
             else
             {
                 inM[(size_t) pos] = m; inS[(size_t) pos] = s;
-                lm = A[0][(size_t) pos].real(); ls = A[0][(size_t) pos].imag();
-                mm = A[1][(size_t) pos].real(); ms = A[1][(size_t) pos].imag();
-                hm = A[2][(size_t) pos].real(); hs = A[2][(size_t) pos].imag();
+                const auto& cs = ola[cur].A;
+                double x = 0;
+                if (warm >= 0 && warmBlocks >= needBlocks) x = (double) xfPos / xfLen;   // crossfade to new kernels
+                auto rd = [&] (int k)
+                {
+                    cd v = cs[k][(size_t) pos];
+                    if (x > 0) v += (ola[warm].A[k][(size_t) pos] - v) * x;
+                    return v;
+                };
+                const cd b0 = rd (0), b1 = rd (1), b2 = rd (2), r0 = rd (3), r1 = rd (4), r2 = rd (5);
+                lm = b0.real(); ls = b0.imag(); mm = b1.real(); ms = b1.imag(); hm = b2.real(); hs = b2.imag();
+                rl[0] = r0.real(); rl[1] = r0.imag(); rm[0] = r1.real(); rm[1] = r1.imag(); rh[0] = r2.real(); rh[1] = r2.imag();
+                if (warm >= 0 && warmBlocks >= needBlocks && ++xfPos >= xfLen) { cur = warm; warm = -1; }
+
                 dryL = dlyL[(size_t) dpos]; dryR = dlyR[(size_t) dpos];
                 dlyL[(size_t) dpos] = inL; dlyR[(size_t) dpos] = inR;
                 if (++dpos >= D) dpos = 0;
@@ -354,12 +381,13 @@ public:
             {
                 // full spectrum through the middle band (dry is already latency-aligned in both modes)
                 mm = (dryL + dryR) * 0.5; ms = (dryL - dryR) * 0.5;
+                rm[0] += rl[0] + rh[0]; rm[1] += rl[1] + rh[1];   // band rotations add up to the full-band one
                 lm = ls = hm = hs = 0;
             }
 
-            band[0].run (lm, ls, gw[0], gr[0], gc[0], P.autoOn[0] && ! P.singleBand, g);
-            band[1].run (mm, ms, gw[1], gr[1], gc[1], P.autoOn[1], g);
-            band[2].run (hm, hs, gw[2], gr[2], gc[2], P.autoOn[2] && ! P.singleBand, g);
+            band[0].run (lm, ls, gw[0], gr[0], gc[0], P.autoOn[0] && ! P.singleBand, g, rl[0], rl[1], linear);
+            band[1].run (mm, ms, gw[1], gr[1], gc[1], P.autoOn[1], g, rm[0], rm[1], linear);
+            band[2].run (hm, hs, gw[2], gr[2], gc[2], P.autoOn[2] && ! P.singleBand, g, rh[0], rh[1], linear);
 
             const double dM = band[0].dm + band[1].dm + band[2].dm;
             const double dS = band[0].ds + band[1].ds + band[2].ds;
@@ -397,13 +425,26 @@ public:
             if (act != 1.0) gTot = 1.0 + act * (gTot - 1.0);   // bypass also fades gain match / output to unity
             if (gTot != 1.0) { oL *= gTot; oR *= gTot; }
 
+            // mode change: 10 ms fade out, switch, wait for the new engine to fill, 10 ms fade in
+            if (modeState != 0)
+            {
+                if (modeState == 1)
+                {
+                    modeGain -= modeStep;
+                    if (modeGain <= 0) { modeGain = 0; enterMode (P.mode); modeHold = activeMode == 1 ? D : 0; modeState = 2; }
+                }
+                else if (modeHold > 0) --modeHold;
+                else { modeGain += modeStep; if (modeGain >= 1) { modeGain = 1; modeState = 0; } }
+                oL *= modeGain; oR *= modeGain;
+            }
+
             // analysis of what is heard in stereo
             cLL += (oL * oL - cLL) * kenv; cRR += (oR * oR - cRR) * kenv; cLR += (oL * oR - cLR) * kenv;
             scopeL[sw] = (float) oL; scopeR[sw] = (float) oR; sw = (sw + 1) & (scopeSize - 1);
 
             if (mon == 1) { oL = (oL + oR) * 0.5; oR = oL; }
-            else if (mon == 2) { oL = (band[0].dl + band[1].dl + band[2].dl) * mixS * og; oR = oL; }
-            else if (mon == 3) { oL = pcd * og; oR = oL; }
+            else if (mon == 2) { oL = (band[0].dl + band[1].dl + band[2].dl) * mixS * og * modeGain; oR = oL; }
+            else if (mon == 3) { oL = pcd * og * modeGain; oR = oL; }
 
             left[t] = (float) oL; right[t] = (float) oR;
         }
@@ -420,44 +461,83 @@ public:
     }
 
 private:
+    struct KernelSet
+    {
+        std::vector<cd> K[6], A[6];   // 0-2: bands (delayed by ch), 3-5: bands rotated by 90 degrees
+        double f1 = -1, f2 = -1;
+    };
+
+    void enterMode (int mode)
+    {
+        activeMode = mode;
+        if (mode == 1)
+        {
+            resetLinear();
+            designKernels (ola[cur]);
+            warm = -1;
+        }
+    }
+
     void resetLinear()
     {
-        for (auto& a : A) std::fill (a.begin(), a.end(), cd (0));
+        for (auto& set : ola) for (auto& a : set.A) std::fill (a.begin(), a.end(), cd (0));
         std::fill (inM.begin(), inM.end(), 0.0); std::fill (inS.begin(), inS.end(), 0.0);
         std::fill (dlyL.begin(), dlyL.end(), 0.0); std::fill (dlyR.begin(), dlyR.end(), 0.0);
         std::fill (stL.begin(), stL.end(), 0.0); std::fill (stR.begin(), stR.end(), 0.0);
         std::fill (acc.begin(), acc.end(), 0.0);
         std::fill (pLL.begin(), pLL.end(), 0.0); std::fill (pRR.begin(), pRR.end(), 0.0); std::fill (pLR.begin(), pLR.end(), 0.0);
         std::fill (pMM.begin(), pMM.end(), 0.0);
-        pos = dpos = hp = 0;
+        pos = dpos = hp = 0; warm = -1;
     }
 
-    // linear-phase complementary band kernels: low + mid + high == pure delay of c samples
-    void designKernels()
+    // linear-phase complementary band kernels (low + mid + high == pure delay) and their
+    // 90-degree rotated versions (band * Hilbert FIR), all centred on the same delay c + ch
+    void designKernels (KernelSet& set)
     {
-        std::vector<double> h1 ((size_t) L), h2 ((size_t) L);
         const double fc1 = P.f1 / sr, fc2 = ff2 / sr;
+        auto bh = [] (int i, int len)
+        {
+            return 0.35875 - 0.48829 * std::cos (2 * kPi * i / (len - 1))
+                 + 0.14128 * std::cos (4 * kPi * i / (len - 1)) - 0.01168 * std::cos (6 * kPi * i / (len - 1));
+        };
+        std::vector<double> h1 ((size_t) L), h2 ((size_t) L);
         double s1 = 0, s2 = 0;
         for (int i = 0; i < L; ++i)
         {
-            const double x = i - c;
-            const double w = 0.35875 - 0.48829 * std::cos (2 * kPi * i / (L - 1))
-                           + 0.14128 * std::cos (4 * kPi * i / (L - 1)) - 0.01168 * std::cos (6 * kPi * i / (L - 1));
-            const double a = x == 0 ? 2 * fc1 : std::sin (2 * kPi * fc1 * x) / (kPi * x);
-            const double b = x == 0 ? 2 * fc2 : std::sin (2 * kPi * fc2 * x) / (kPi * x);
-            h1[(size_t) i] = a * w; h2[(size_t) i] = b * w;
+            const double x = i - c, w = bh (i, L);
+            h1[(size_t) i] = w * (x == 0 ? 2 * fc1 : std::sin (2 * kPi * fc1 * x) / (kPi * x));
+            h2[(size_t) i] = w * (x == 0 ? 2 * fc2 : std::sin (2 * kPi * fc2 * x) / (kPi * x));
             s1 += h1[(size_t) i]; s2 += h2[(size_t) i];
         }
-        for (auto& k : K) std::fill (k.begin(), k.end(), cd (0));
-        const double sc = 1.0 / N;   // folds the ifft normalisation into the kernels
-        for (int i = 0; i < L; ++i)
+        std::vector<cd> hil ((size_t) N, 0.0);
+        for (int i = 0; i < Lh; ++i)
         {
-            const double a = h1[(size_t) i] / s1, b = h2[(size_t) i] / s2;
-            K[0][(size_t) i] = a * sc;
-            K[1][(size_t) i] = (b - a) * sc;
-            K[2][(size_t) i] = ((i == c ? 1.0 : 0.0) - b) * sc;
+            const int x = i - ch;
+            const double hann = 0.5 - 0.5 * std::cos (2 * kPi * i / (Lh - 1));   // Hann: best low-frequency reach
+            hil[(size_t) i] = (x % 2 != 0) ? hann * 2.0 / (kPi * x) : 0.0;
         }
-        for (auto& k : K) fftN.run (k.data(), false);
+        fftN.run (hil.data(), false);
+
+        const double sc = 1.0 / N;   // folds the ifft normalisation into the kernels
+        std::vector<cd> tmp ((size_t) N);
+        for (int b = 0; b < 3; ++b)
+        {
+            auto band = [&] (int i)
+            {
+                const double a = h1[(size_t) i] / s1, bb = h2[(size_t) i] / s2;
+                return b == 0 ? a : b == 1 ? bb - a : (i == c ? 1.0 : 0.0) - bb;
+            };
+            auto& kp = set.K[b];
+            std::fill (kp.begin(), kp.end(), cd (0));
+            for (int i = 0; i < L; ++i) kp[(size_t) (i + ch)] = band (i) * sc;   // delayed by ch to align with the rotated version
+            fftN.run (kp.data(), false);
+
+            std::fill (tmp.begin(), tmp.end(), cd (0));
+            for (int i = 0; i < L; ++i) tmp[(size_t) i] = band (i) * sc;
+            fftN.run (tmp.data(), false);
+            for (int i = 0; i < N; ++i) set.K[3 + b][(size_t) i] = tmp[(size_t) i] * hil[(size_t) i];
+        }
+        set.f1 = P.f1; set.f2 = ff2;
     }
 
     void designWeights()
@@ -471,19 +551,34 @@ private:
         }
     }
 
+    void updateSet (KernelSet& set)
+    {
+        for (int k = 0; k < 6; ++k)
+        {
+            for (int i = 0; i < N; ++i) T[(size_t) i] = W[(size_t) i] * set.K[k][(size_t) i];
+            fftN.run (T.data(), true);
+            auto& a = set.A[k];
+            int i = 0;
+            for (; i < N - B; ++i) a[(size_t) i] = a[(size_t) (i + B)] + T[(size_t) i];
+            for (; i < N; ++i) a[(size_t) i] = T[(size_t) i];
+        }
+    }
+
     void linearBlock()
     {
         std::fill (W.begin(), W.end(), cd (0));
         for (int i = 0; i < B; ++i) W[(size_t) i] = cd (inM[(size_t) i], inS[(size_t) i]);
         fftN.run (W.data(), false);
-        for (int b = 0; b < 3; ++b)
+        updateSet (ola[cur]);
+        if (warm >= 0) { updateSet (ola[warm]); if (warmBlocks < needBlocks) ++warmBlocks; }
+
+        // crossovers moved: prepare a new kernel set in the background, then crossfade to it
+        if (warm < 0 && (std::abs (P.f1 - ola[cur].f1) > 0.01 || std::abs (ff2 - ola[cur].f2) > 0.01))
         {
-            for (int i = 0; i < N; ++i) T[(size_t) i] = W[(size_t) i] * K[b][(size_t) i];
-            fftN.run (T.data(), true);
-            auto& a = A[b];
-            int i = 0;
-            for (; i < N - B; ++i) a[(size_t) i] = a[(size_t) (i + B)] + T[(size_t) i];
-            for (; i < N; ++i) a[(size_t) i] = T[(size_t) i];
+            warm = 1 - cur;
+            designKernels (ola[warm]);
+            for (auto& a : ola[warm].A) std::fill (a.begin(), a.end(), cd (0));
+            warmBlocks = 0; xfPos = 0;
         }
     }
 
@@ -545,9 +640,13 @@ private:
     }
 
     double sr = 48000;
-    int N = 8192, L = 4095, c = 2047, Ns = 4096, H = 1024, B = 2049, D = 4096;
-    int pos = 0, dpos = 0, hp = 0, lastMode = -1;
-    double lf1 = -1, lf2 = -1, ff2 = 2500, ksm = 0, kenv = 0, psc = 0, psa = 0, og = 1;
+    int N = 8192, L = 3071, c = 1535, Lh = 3071, ch = 1535, Ns = 4096, H = 1024, B = 1026, D = 4096;
+    int pos = 0, dpos = 0, hp = 0, activeMode = 0, cur = 0, warm = -1, warmBlocks = 0, needBlocks = 7, xfPos = 0, xfLen = 2052;
+    int modeState = 0, modeHold = 0;
+    double modeGain = 1, modeStep = 0.002;
+    bool fresh = true;
+    double wf1 = -1, wf2 = -1, zf1 = 180, zf2 = 2500;
+    double ff2 = 2500, ksm = 0, kenv = 0, psc = 0, psa = 0, og = 1;
     double kgm = 0, kgs = 0, gmIn = 0, gmOut = 0, gm = 1, pta = 0;
     double kfade = 0, act = 1, mixS = 1, cLL = 0, cRR = 0, cLR = 0;
     int sw = 0;
@@ -558,7 +657,8 @@ private:
     FFT fftN, fftS;
     ComplementaryXO xM, xS;
     Band band[3];
-    std::vector<cd> K[3], A[3], W, T, Zs, midSpec;
+    KernelSet ola[2];
+    std::vector<cd> W, T, Zs, midSpec;
     std::vector<double> inM, inS, dlyL, dlyR, stL, stR, acc, pLL, pRR, pLR, mask, wLo, wMi, wHi, win, pMM, instMM, tw, csInst, csAvg;
 };
 } // namespace dmr

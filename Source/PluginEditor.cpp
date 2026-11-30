@@ -596,6 +596,9 @@ void MidRecoverView::paint (juce::Graphics& g)
     g.drawText ("DVIANCE", 14, 12, 90, 24, juce::Justification::centredLeft);
     g.setColour (accent);
     g.drawText ("MID RECOVER", 96, 12, 160, 24, juce::Justification::centredLeft);
+    g.setColour (dim);
+    g.setFont (juce::FontOptions (10.5f));
+    g.drawText (juce::String ("v") + JucePlugin_VersionString, 222, 16, 40, 18, juce::Justification::centredLeft);
 
     const char* sectionName[2] = { "IMAGE", "CENTRE" };
     for (int b = 0; b < 3; ++b)
