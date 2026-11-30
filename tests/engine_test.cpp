@@ -233,6 +233,36 @@ int main()
         check (err < 1e-4, "Solo: low + mid + high solos add up to the full output");
     }
 
+    // Mono Guard: calm on healthy wide stereo, steady correction on real anti-phase content
+    {
+        auto runGuard = [&] (float cw, float aw, float sign, double& corrOut, double& meanRed, double& swing)
+        {
+            Engine e; e.prepare (sr); Engine::Params p; p.singleBand = true; p.autoOn[1] = true; p.thr = 0.0; p.speedMs = 300;
+            e.setParams (p);
+            const size_t n4 = 10 * 48000;
+            std::mt19937 rg (11); std::normal_distribution<float> g1 (0, 0.2f);
+            std::vector<float> l (n4), r (n4);
+            for (size_t i = 0; i < n4; ++i) { float c = g1 (rg), a = g1 (rg), b = g1 (rg);
+                l[i] = cw * c + aw * a; r[i] = cw * c + sign * aw * (sign > 0 ? b : a); }
+            double lo = 1, hi = 0, sum = 0; int cnt = 0;
+            for (size_t i = 0; i < n4; i += 512)
+            {
+                e.process (l.data() + i, r.data() + i, (int) std::min<size_t> (512, n4 - i));
+                if (i > n4 * 6 / 10) { const double red = e.meterAuto[1].load(); lo = std::min (lo, red); hi = std::max (hi, red); sum += red; ++cnt; }
+            }
+            double mm = 0, ss = 0;
+            for (size_t i = n4 * 6 / 10; i < n4; ++i) { const double m = 0.5 * (l[i] + r[i]), sd = 0.5 * (l[i] - r[i]); mm += m * m; ss += sd * sd; }
+            corrOut = (mm - ss) / (mm + ss); meanRed = sum / cnt; swing = hi - lo;
+        };
+        double c1, r1, w1, c2, r2, w2;
+        runGuard (0.6f, 1.0f, 1.0f, c1, r1, w1);    // wide but healthy (corr ~ +0.15)
+        std::printf ("      healthy wide stereo: corr %.2f, guard reduction %.1f %%\n", c1, r1 * 100);
+        check (r1 < 0.02, "Mono Guard (Equilibre): no correction on healthy wide stereo");
+        runGuard (0.5f, 1.0f, -1.0f, c2, r2, w2);   // strong anti-phase part (corr ~ -0.6)
+        std::printf ("      anti-phase content: output corr %.2f, reduction %.0f %% (swing %.1f %%)\n", c2, r2 * 100, w2 * 100);
+        check (std::abs (c2) < 0.1 && w2 < 0.08, "Mono Guard: steady correction to the tolerance on anti-phase content");
+    }
+
     std::printf (fails ? "\n%d check(s) failed\n" : "\nall checks passed\n", fails);
     return fails ? 1 : 0;
 }

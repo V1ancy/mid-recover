@@ -12,7 +12,7 @@ const juce::Colour bg (0xff151517), panel (0xff1f1f23), accent (0xff4fd1a1), war
                    amber (0xffd9902a), textCol (0xffe6e6e6), dim (0xff8a8a90);
 
 constexpr int W = MidRecoverView::baseW, H = MidRecoverView::baseH;
-const float tolValue[3] = { 0.5f, 0.3f, 0.0f };
+const float tolValue[3] = { 0.3f, 0.0f, -0.3f };
 const char* tolName[3] = { "Strict", "Équilibré", "Large" };
 const char* reacName[3] = { "Lente", "Moyenne", "Rapide" };
 
@@ -205,7 +205,7 @@ juce::Rectangle<float> MidRecoverView::barFor (int b) const
 void MidRecoverView::setThrFromY (float y, int b)
 {
     const auto bar = barFor (b);
-    const float corr = juce::jlimit (-0.5f, 0.9f, 1.0f - 2.0f * (y - bar.getY()) / bar.getHeight());
+    const float corr = juce::jlimit (-0.6f, 0.9f, 1.0f - 2.0f * (y - bar.getY()) / bar.getHeight());
     if (auto* prm = proc.apvts.getParameter ("thr"))
         prm->setValueNotifyingHost (prm->convertTo0to1 (std::round (corr * 100.0f) / 100.0f));
 }

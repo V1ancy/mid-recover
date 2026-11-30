@@ -108,7 +108,7 @@ struct ComplementaryXO
     void reset() { l.reset(); h.reset(); lo = mi = hi = 0; }
 };
 
-struct Globals { double ksm, kenv, att, rel, thr; };
+struct Globals { double ksm, kenv, att, rel, thr, kg; };   // kg: Mono Guard measurement window
 
 // ---------------------------------------------------------------- one band of M/S processing
 struct Band
@@ -116,6 +116,7 @@ struct Band
     double em = 0, es = 0, ems = 0, om = 0, os = 0;
     double aw = 1, ws = 1, rs = 1, cs = 1, ci = 1, co = 1;
     double dm = 0, ds = 0, dl = 0;
+    double gEm = 0, gEs = 0, gEms = 0;   // Mono Guard measurement (window follows the Reaction setting)
     Allpass2 ap[4];
 
     Band()
@@ -128,6 +129,7 @@ struct Band
     {
         em = es = ems = om = os = 0;
         aw = ws = rs = cs = 1; ci = co = 1; dm = ds = dl = 0;
+        gEm = gEs = gEms = 0;
         for (auto& a : ap) a.reset();
     }
 
@@ -135,6 +137,25 @@ struct Band
     {
         v += (target - v) * k;
         if (std::abs (target - v) < 1e-6) v = target;   // lands exactly on target -> exact null
+    }
+
+    // widest guard factor (0..1) keeping corr_out = (Mo - So) / (Mo + So) >= thr
+    double guardTarget (double thr) const
+    {
+        const double k = (1 + thr) / (1 - thr);                                 // Mo >= k * So
+        const double esp = std::max (0.0, gEs - (gEm > 1e-12 ? gEms * gEms / gEm : 0.0));   // side part that cancels
+        const double rc = std::min (rs, 1.0), ex = std::max (0.0, rs - 1.0);
+        auto ok = [&] (double u)                                                 // u = effective width
+        {
+            const double inj = rc * (1 - std::min (u, 1.0)) + ex;
+            const double mo = cs * cs * gEm + inj * inj * esp;
+            return mo - k * u * u * gEs;
+        };
+        if (ws <= 0 || ok (ws) >= 0) return 1.0;
+        double lo = 0, hi = ws;                                                  // ok(lo) >= 0 > ok(hi)
+        if (ok (0) < 0) return 0.0;
+        for (int i = 0; i < 14; ++i) { const double mid = 0.5 * (lo + hi); (ok (mid) >= 0 ? lo : hi) = mid; }
+        return lo / ws;
     }
 
     void run (double m, double s, double wt, double rt, double ct, bool autoOn, const Globals& g)
@@ -146,11 +167,15 @@ struct Band
         ems += (m * s - ems) * g.kenv;
         ci = (em - es) / (em + es + 1e-12);
 
-        // auto phase recovery: narrows (and folds back) while output correlation < target
-        if (autoOn && em + es > 1e-9)
+        // Mono Guard: proportional. From the (slow) band energies, compute the widest width that keeps
+        // the output correlation at the tolerance, taking into account what Recover folds back, then glide to it.
+        gEm  += (m * m - gEm) * g.kg;
+        gEs  += (s * s - gEs) * g.kg;
+        gEms += (m * s - gEms) * g.kg;
+        if (autoOn && gEm + gEs > 1e-9)
         {
-            if (co < g.thr) aw -= aw * g.att;
-            else if (co > g.thr + 0.05) aw += (1 - aw) * g.rel;
+            const double target = guardTarget (g.thr);
+            aw += (target - aw) * (target < aw ? g.att : g.rel);
         }
         else
         {
@@ -189,7 +214,7 @@ public:
         double f1 = 180, f2 = 2500;
         double width[3] { 1, 1, 1 }, recover[3] { 1, 1, 1 }, centerDb[3] {}, phantomDb[3] {};
         bool autoOn[3] {};
-        double thr = 0.3, speedMs = 80, outDb = 0, focus = 4, transient = 0;   // transient protect 0..1
+        double thr = 0.0, speedMs = 80, outDb = 0, focus = 4, transient = 0;   // transient protect 0..1
         int monitor = 0;   // 0 stereo, 1 mono check, 2 recovered only, 3 phantom centre only
         int mode = 0;      // 0 zero latency, 1 linear phase
         bool gainMatch = false;
@@ -281,6 +306,7 @@ public:
         g.ksm = ksm; g.kenv = kenv; g.thr = p.thr;
         g.att = 1 - std::exp (-1 / (p.speedMs * 0.001 * sr));
         g.rel = 1 - std::exp (-1 / (p.speedMs * 0.004 * sr));
+        g.kg  = 1 - std::exp (-1 / (p.speedMs * 0.0015 * sr));   // Lente 450 ms, Moyenne 120 ms, Rapide 30 ms
         og = std::pow (10.0, p.outDb / 20.0);
 
         neutral = true;

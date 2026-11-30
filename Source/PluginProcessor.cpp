@@ -41,7 +41,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MidRecoverProcessor::createL
         layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid ("auto", b), 1 }, n + " Mono Guard", false));
     }
 
-    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "thr", 1 }, "Mono Guard Tolerance", NormalisableRange<float> (-0.5f, 0.9f, 0.01f), 0.3f));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "thr", 1 }, "Mono Guard Tolerance", NormalisableRange<float> (-0.6f, 0.9f, 0.01f), 0.0f));
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "reaction", 1 }, "Mono Guard Reaction", StringArray { "Lente", "Moyenne", "Rapide" }, 0));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "focus", 1 }, "Phantom Focus", NormalisableRange<float> (1.0f, 10.0f, 0.1f), 4.0f));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "transient", 1 }, "Phantom Transient Protect", NormalisableRange<float> (0, 100, 1), 60.0f, pct));
@@ -150,7 +150,7 @@ void MidRecoverProcessor::applyPreset (int index)
     switch (index)
     {
         case 1:   // Mastering sur
-            set ("mode", 1); set ("gainmatch", 1); set ("thr", 0.3f); set ("reaction", 0);
+            set ("mode", 1); set ("gainmatch", 1); set ("thr", 0.0f); set ("reaction", 0);
             for (auto b : { "low", "mid", "high" }) set (juce::String ("auto_") + b, 1);
             set ("width_low", 60); set ("transient", 60);
             break;
@@ -171,7 +171,7 @@ void MidRecoverProcessor::applyPreset (int index)
             break;
         case 6:   // Mono Guard partout
             for (auto b : { "low", "mid", "high" }) set (juce::String ("auto_") + b, 1);
-            set ("thr", 0.3f); set ("reaction", 1);
+            set ("thr", 0.0f); set ("reaction", 1);
             break;
         default: break;
     }

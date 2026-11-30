@@ -53,7 +53,7 @@ S.append(Spacer(1, 70 * mm))
 S.append(Paragraph("DVIANCE", ParagraphStyle("c1", fontName="BodyB", fontSize=34, leading=40, textColor=INK)))
 S.append(Paragraph("MID RECOVER", ParagraphStyle("c2", fontName="BodyB", fontSize=34, leading=42, textColor=ACCENT)))
 S.append(Spacer(1, 8))
-S.append(Paragraph("Manuel d'utilisation — version 1.4", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
+S.append(Paragraph("Manuel d'utilisation — version 1.5", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
 S.append(Spacer(1, 18))
 S.append(Paragraph("Restauration du mid, compatibilité mono et phantom center, en trois bandes.<br/>"
                    "VST3 (Windows, macOS), AU (macOS) et JSFX (REAPER).",
@@ -161,24 +161,29 @@ table([
 # ------------------------------------------------------------------ 5
 P("5. Mono Guard", h1)
 P("Mono Guard protège une bande contre les pertes en mono sans que vous ayez à surveiller le vumètre. Cochez Guard sur "
-  "une bande : tant que sa corrélation de sortie reste au-dessus du trait orange, il ne fait rien. Dès qu'elle passe "
-  "dessous, il rétrécit progressivement la bande et replie dans le centre ce qui s'annulerait, jusqu'à revenir au "
-  "niveau du trait. La quantité repliée suit le réglage Recover de la bande ; à 0 %, Guard se contente de rétrécir.")
-P("La <b>Tolérance</b> fixe ce seuil. <b>Strict</b> intervient tôt et garde une image serrée, utile pour la radio, les "
-  "clubs ou la gravure vinyle. <b>Équilibré</b> n'agit que sur ce qui pose vraiment problème et convient à la plupart des "
-  "situations. <b>Large</b> laisse beaucoup de liberté et ne rattrape que les annulations franches. Pour un réglage fin, "
+  "une bande : tant que sa corrélation de sortie reste au-dessus du trait orange, il ne fait rien. Si elle descend "
+  "durablement dessous, il calcule la largeur exacte qui permet de revenir au niveau du trait, en tenant compte de ce "
+  "que Recover replie au centre, et s'y rend en douceur. La correction est proportionnelle : un petit écart donne une "
+  "petite correction. La quantité repliée suit le réglage Recover de la bande ; à 0 %, Guard se contente de rétrécir.")
+P("Guard mesure la corrélation sur une durée qui dépend de la Réaction, alors que le vumètre de la bande montre "
+  "l'image en temps réel. Il est donc normal de voir la barre plonger brièvement sous le trait orange sans que Guard "
+  "intervienne : il ignore les creux passagers et ne corrige que ce qui dure.", note)
+P("La <b>Tolérance</b> fixe ce seuil. <b>Strict</b> (0,3) intervient tôt et garde une image serrée, utile pour la radio, "
+  "les clubs ou la gravure vinyle. <b>Équilibré</b> (0) laisse passer tout le stéréo large mais sain et n'agit que "
+  "quand une bande commence à s'annuler en mono ; il convient à la plupart des situations. <b>Large</b> (−0,3) laisse "
+  "beaucoup de liberté et ne rattrape que les annulations franches. Pour un réglage fin, "
   "faites glisser le trait orange directement sur n'importe quel vumètre ; la tolérance passe alors en <b>Perso</b> et sa "
   "valeur s'affiche dans le cadre GLOBAL.")
-P("La <b>Réaction</b> règle la vitesse. <b>Lente</b> agit comme une correction invisible qui suit l'évolution du morceau, "
+P("La <b>Réaction</b> règle à la fois la durée de mesure et la vitesse de correction. <b>Lente</b> agit comme une correction invisible qui suit l'évolution du morceau, "
   "idéale en mastering. <b>Moyenne</b> convient au mix. <b>Rapide</b> attrape les effets stéréo ponctuels, au risque "
   "d'entendre l'image bouger. Le retour à la largeur d'origine est toujours quatre fois plus lent que la correction, "
   "pour éviter que l'image ne « respire ».")
 table([
-    ["Tolérance", "Corrélation visée", "Réaction", "Temps de correction"],
-    ["Strict", "0,5", "Lente", "300 ms"],
-    ["Équilibré", "0,3", "Moyenne", "80 ms"],
-    ["Large", "0", "Rapide", "20 ms"],
-], [35 * mm, 45 * mm, 35 * mm, 55 * mm])
+    ["Tolérance", "Corrélation visée", "Réaction", "Mesure", "Correction"],
+    ["Strict", "0,3", "Lente", "450 ms", "300 ms"],
+    ["Équilibré", "0", "Moyenne", "120 ms", "80 ms"],
+    ["Large", "−0,3", "Rapide", "30 ms", "20 ms"],
+], [30 * mm, 38 * mm, 30 * mm, 36 * mm, 36 * mm])
 
 # ------------------------------------------------------------------ 6
 P("6. Modes de traitement", h1)
@@ -304,7 +309,7 @@ P("<b>Pourquoi le niveau bouge-t-il lentement après un réglage ?</b> C'est Gai
   "secondes. Désactivez-le si vous préférez régler le niveau vous-même.")
 P("<b>Le plugin accepte-t-il le mono ?</b> Non, il est conçu pour une entrée et une sortie stéréo.")
 S.append(Spacer(1, 16))
-P("DVIANCE Mid Recover 1.4 — DVIANCE, Bruxelles.", small)
+P("DVIANCE Mid Recover 1.5 — DVIANCE, Bruxelles.", small)
 
 
 # ------------------------------------------------------------------ page decoration
