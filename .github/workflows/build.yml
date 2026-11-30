@@ -77,14 +77,26 @@ jobs:
         run: cmake -B build-dbg
       - name: Build (RelWithDebInfo)
         run: cmake --build build-dbg --config RelWithDebInfo --target MidRecover_VST3 --parallel
-      - name: pluginval under cdb
+      - name: pluginval with crash dump
         shell: pwsh
         run: |
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
           Expand-Archive pluginval.zip -DestinationPath pluginval
-          $cdb = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $cdb) { Write-Host "cdb not found"; exit 1 }
+          New-Item -ItemType Directory -Force -Path D:\dumps | Out-Null
+          $key = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps"
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpFolder -Value "D:\dumps" -PropertyType ExpandString -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpType -Value 2 -PropertyType DWord -Force | Out-Null
           $plugin = (Resolve-Path "build-dbg/MidRecover_artefacts/RelWithDebInfo/VST3/DVIANCE Mid Recover.vst3").Path
+          for ($i = 1; $i -le 3; $i++) {
+            & "pluginval\pluginval.exe" --strictness-level 10 --validate "$plugin" | Select-String -Pattern "Starting tests in: pluginval / Editor|SUCCESS|FAILED|!!!"
+            Write-Host "attempt $i exit code: $LASTEXITCODE"
+            if (Get-ChildItem D:\dumps -Filter *.dmp -ErrorAction SilentlyContinue) { break }
+          }
+          $dump = Get-ChildItem D:\dumps -Filter *.dmp -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $dump) { Write-Host "no dump written"; exit 0 }
+          Write-Host "dump: $($dump.FullName)"
+          $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
           $pdb = (Resolve-Path "build-dbg").Path
-          & $cdb.FullName -g -G -lines -y "$pdb;$pdb\MidRecover_artefacts\RelWithDebInfo;$pdb\MidRecover_artefacts\RelWithDebInfo\VST3\DVIANCE Mid Recover.vst3\Contents\x86_64-win" -c "sxe av; g; .ecxr; kn 60; ~*kn 15; q" "pluginval\pluginval.exe" --strictness-level 10 --validate "$plugin"
+          & $cdb -z $dump.FullName -lines -y "$pdb;$pdb\MidRecover.dir\RelWithDebInfo;$pdb\MidRecover_artefacts\RelWithDebInfo;srv*C:\symcache*https://msdl.microsoft.com/download/symbols" -c ".ecxr; kn 60; !analyze -v; ~*kn 20; q"
           exit 0
