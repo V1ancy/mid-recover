@@ -53,9 +53,23 @@ jobs:
         run: |
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
           Expand-Archive pluginval.zip -DestinationPath pluginval
+          New-Item -ItemType Directory -Force -Path D:\dumps | Out-Null
+          $key = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps"
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpFolder -Value "D:\dumps" -PropertyType ExpandString -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpType -Value 1 -PropertyType DWord -Force | Out-Null
           $plugin = (Resolve-Path "build/MidRecover_artefacts/Release/VST3/DVIANCE Mid Recover.vst3").Path
           ./pluginval/pluginval.exe --strictness-level 10 --validate "$plugin"
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $code = $LASTEXITCODE
+          Write-Host ("pluginval exit code: {0} (0x{0:X8})" -f $code)
+          if ($code -ne 0) {
+            $dump = Get-ChildItem D:\dumps -Filter *.dmp -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($dump) {
+              $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
+              & $cdb -z $dump.FullName -y "srv*C:\symcache*https://msdl.microsoft.com/download/symbols" -c ".ecxr; kn 40; ~*kn 12; q"
+            } else { Write-Host "no crash dump: pluginval exited on its own" }
+            exit 1
+          }
 
       - name: Validate VST3 and AU (macOS)
         if: runner.os == 'macOS'
