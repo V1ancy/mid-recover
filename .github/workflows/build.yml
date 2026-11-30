@@ -53,23 +53,11 @@ jobs:
         run: |
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
           Expand-Archive pluginval.zip -DestinationPath pluginval
-          New-Item -ItemType Directory -Force -Path D:\dumps | Out-Null
-          $key = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps"
-          New-Item -Path $key -Force | Out-Null
-          New-ItemProperty -Path $key -Name DumpFolder -Value "D:\dumps" -PropertyType ExpandString -Force | Out-Null
-          New-ItemProperty -Path $key -Name DumpType -Value 1 -PropertyType DWord -Force | Out-Null
           $plugin = (Resolve-Path "build/MidRecover_artefacts/Release/VST3/DVIANCE Mid Recover.vst3").Path
-          ./pluginval/pluginval.exe --strictness-level 10 --validate "$plugin"
-          $code = $LASTEXITCODE
-          Write-Host ("pluginval exit code: {0} (0x{0:X8})" -f $code)
-          if ($code -ne 0) {
-            $dump = Get-ChildItem D:\dumps -Filter *.dmp -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($dump) {
-              $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
-              & $cdb -z $dump.FullName -y "srv*C:\symcache*https://msdl.microsoft.com/download/symbols" -c ".ecxr; kn 40; ~*kn 12; q"
-            } else { Write-Host "no crash dump: pluginval exited on its own" }
-            exit 1
-          }
+          # pluginval is a GUI-subsystem app on Windows: wait for it explicitly, otherwise PowerShell does not
+          $p = Start-Process -FilePath "pluginval\pluginval.exe" -ArgumentList "--strictness-level 10 --validate `"$plugin`"" -NoNewWindow -Wait -PassThru
+          Write-Host "pluginval exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
 
       - name: Validate VST3 and AU (macOS)
         if: runner.os == 'macOS'
@@ -81,44 +69,3 @@ jobs:
           cp -R "build/MidRecover_artefacts/Release/AU/DVIANCE Mid Recover.component" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
           auval -v aufx Dmrc Dvnc
-
-
-  # temporary: locate the Windows-only crash in pluginval "Editor Automation" (Release build only)
-  debug-windows:
-    strategy:
-      fail-fast: false
-      matrix:
-        juce: ["8.0.4", "8.0.15"]
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Configure (Release with symbols)
-        run: cmake -B build-dbg "-DMIDRECOVER_JUCE_TAG=${{ matrix.juce }}" "-DCMAKE_CXX_FLAGS_RELEASE=/O2 /Ob2 /DNDEBUG /Zi" "-DCMAKE_SHARED_LINKER_FLAGS_RELEASE=/DEBUG /OPT:REF /OPT:ICF" "-DCMAKE_MODULE_LINKER_FLAGS_RELEASE=/DEBUG /OPT:REF /OPT:ICF"
-      - name: Build (Release)
-        run: cmake --build build-dbg --config Release --target MidRecover_VST3 --parallel
-      - name: pluginval with crash dump
-        shell: pwsh
-        run: |
-          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
-          Expand-Archive pluginval.zip -DestinationPath pluginval
-          New-Item -ItemType Directory -Force -Path D:\dumps | Out-Null
-          $key = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps"
-          New-Item -Path $key -Force | Out-Null
-          New-ItemProperty -Path $key -Name DumpFolder -Value "D:\dumps" -PropertyType ExpandString -Force | Out-Null
-          New-ItemProperty -Path $key -Name DumpType -Value 2 -PropertyType DWord -Force | Out-Null
-          $plugin = (Resolve-Path "build-dbg/MidRecover_artefacts/Release/VST3/DVIANCE Mid Recover.vst3").Path
-          $fails = 0
-          for ($i = 1; $i -le 3; $i++) {
-            & "pluginval\pluginval.exe" --strictness-level 10 --validate "$plugin" | Select-String -Pattern "Starting tests in: pluginval / Editor|SUCCESS|FAILED|!!!"
-            Write-Host "attempt $i exit code: $LASTEXITCODE"
-            if ($LASTEXITCODE -ne 0) { $fails++ }
-          }
-          Write-Host "JUCE ${{ matrix.juce }}: $fails failure(s) out of 3"
-          $dump = Get-ChildItem D:\dumps -Filter *.dmp -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $dump) { Write-Host "no dump written"; exit 0 }
-          Write-Host "dump: $($dump.FullName)"
-          $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
-          $pdb = (Resolve-Path "build-dbg").Path
-          $sym = "$pdb;$pdb\MidRecover.dir\Release;$pdb\MidRecover_artefacts\Release;$pdb\MidRecover_artefacts\Release\VST3;srv*C:\symcache*https://msdl.microsoft.com/download/symbols"
-          & $cdb -z $dump.FullName -lines -y $sym -c ".ecxr; kn 60; !analyze -v; ~*kn 20; q"
-          exit 0
