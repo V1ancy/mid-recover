@@ -687,8 +687,8 @@ void MidRecoverView::updateWidthSpectrum()
             re += lr * rr + li * ri;           // L . conj(R)
             im += li * rr - lr * ri;
         }
-        // short temporal averaging: makes coherence meaningful and the ribbon calm
-        const double a = 0.18;
+        // long temporal integration (~2 s at the 30 Hz refresh): a calm ribbon and a reliable coherence estimate
+        const double a = 1.0 - std::exp (-1.0 / (30.0 * 2.0));
         bPL[(size_t) k] += (pl - bPL[(size_t) k]) * a; bPR[(size_t) k] += (pr - bPR[(size_t) k]) * a;
         bRe[(size_t) k] += (re - bRe[(size_t) k]) * a; bIm[(size_t) k] += (im - bIm[(size_t) k]) * a;
     }
@@ -723,8 +723,9 @@ void MidRecoverView::drawWidthSpectrum (juce::Graphics& g)
         }
     }
 
-    // one continuous ribbon: upper and lower contours in a single path, colour as a horizontal gradient
-    std::vector<float> xs, top, bot, phs;
+    // one continuous ribbon: per-band centre / half-thickness / phase, smoothed across neighbouring
+    // frequencies, then drawn as smooth curves
+    std::vector<float> xs, cs, ts, phs;
     for (int k = 0; k < ribbonBands; ++k)
     {
         const double pl = bPL[(size_t) k], pr = bPR[(size_t) k], tot = pl + pr;
@@ -739,12 +740,45 @@ void MidRecoverView::drawWidthSpectrum (juce::Graphics& g)
             ph = (float) (2.0 * bRe[(size_t) k] / tot);                       // correlation: 1 in phase, -1 opposed
         }
         xs.push_back (in.getX() + in.getWidth() * ((float) k + 0.5f) / (float) ribbonBands);
-        top.push_back (c - t); bot.push_back (c + t); phs.push_back (ph);
+        cs.push_back (c); ts.push_back (t); phs.push_back (ph);
     }
+    auto smooth = [] (std::vector<float>& v)
+    {
+        static const float kern[5] = { 1.0f, 2.0f, 3.0f, 2.0f, 1.0f };
+        std::vector<float> o (v.size());
+        for (int i = 0; i < (int) v.size(); ++i)
+        {
+            float sum = 0, wsum = 0;
+            for (int j = -2; j <= 2; ++j)
+            {
+                const int n = juce::jlimit (0, (int) v.size() - 1, i + j);
+                sum += v[(size_t) n] * kern[j + 2]; wsum += kern[j + 2];
+            }
+            o[(size_t) i] = sum / wsum;
+        }
+        v = o;
+    };
+    for (int pass = 0; pass < 2; ++pass) { smooth (cs); smooth (ts); smooth (phs); }
+
+    std::vector<float> top (xs.size()), bot (xs.size());
+    for (size_t i = 0; i < xs.size(); ++i) { top[i] = cs[i] - ts[i]; bot[i] = cs[i] + ts[i]; }
+    auto curveThrough = [&] (juce::Path& p, const std::vector<float>& y, bool forward)
+    {
+        const int n = (int) xs.size();
+        for (int s = 0; s < n - 1; ++s)
+        {
+            const int i = forward ? s : n - 1 - s, j = forward ? i + 1 : i - 1;
+            const float mx = 0.5f * (xs[(size_t) i] + xs[(size_t) j]), my = 0.5f * (y[(size_t) i] + y[(size_t) j]);
+            p.quadraticTo (xs[(size_t) i], y[(size_t) i], mx, my);
+        }
+        const int last = forward ? n - 1 : 0;
+        p.lineTo (xs[(size_t) last], y[(size_t) last]);
+    };
     juce::Path ribbon;
     ribbon.startNewSubPath (xs.front(), top.front());
-    for (size_t i = 1; i < xs.size(); ++i) ribbon.lineTo (xs[i], top[i]);
-    for (size_t i = xs.size(); i-- > 0;) ribbon.lineTo (xs[i], bot[i]);
+    curveThrough (ribbon, top, true);
+    ribbon.lineTo (xs.back(), bot.back());
+    curveThrough (ribbon, bot, false);
     ribbon.closeSubPath();
 
     juce::ColourGradient grad (ui::good, xs.front(), 0, ui::good, xs.back(), 0, false);

@@ -44,9 +44,8 @@ int main (int argc, char** argv)
         }
         std::unique_ptr<juce::AudioProcessorEditor> ed2 (p->createEditor());
         auto& v2 = static_cast<MidRecoverEditor*> (ed2.get())->view;
-        for (int k = 0; k < 30; ++k)
+        for (int k = 0; k < 240; ++k)
         {
-            for (int i = 0; i < 1600; i += 512) {}
             for (int i = 0; i < 512; ++i)
             {
                 const double n1 = lo (rnd.nextFloat() - 0.5), n2 = mid (rnd.nextFloat() - 0.5), a = dA (rnd.nextFloat() - 0.5), b = dB (rnd.nextFloat() - 0.5), h = hi (rnd.nextFloat() - 0.5);
