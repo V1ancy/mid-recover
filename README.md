@@ -24,3 +24,6 @@ Chaque build passe pluginval (niveau 10) sur Windows et macOS, et auval pour la 
 Manuel : `docs/DVIANCE_MidRecover_Manuel.pdf` (aussi inclus dans les artifacts de chaque build).
 
 La version JSFX d'origine est dans `jsfx/` (ancienne version, plus maintenue).
+
+## Police
+L'interface utilise Inter (The Inter Project Authors), sous licence SIL Open Font License 1.1 : voir `Resources/fonts/OFL.txt`.

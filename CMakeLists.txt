@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DVIANCE_MidRecover VERSION 1.7.0)
+project(DVIANCE_MidRecover VERSION 1.8.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -30,6 +30,12 @@ juce_add_plugin(MidRecover
     COPY_PLUGIN_AFTER_BUILD FALSE
     VST3_CATEGORIES "Fx|Spatial|Mastering")
 
+juce_add_binary_data(MidRecoverFonts SOURCES
+    Resources/fonts/Inter-Light.otf
+    Resources/fonts/Inter-Regular.otf
+    Resources/fonts/Inter-Medium.otf
+    Resources/fonts/Inter-SemiBold.otf)
+
 target_sources(MidRecover PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp)
@@ -45,7 +51,7 @@ if(MSVC)
 endif()
 
 target_link_libraries(MidRecover
-    PRIVATE juce::juce_audio_utils juce::juce_dsp
+    PRIVATE MidRecoverFonts juce::juce_audio_utils juce::juce_dsp
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
 
 option(MIDRECOVER_TESTS "Build offline test tools" OFF)
@@ -53,5 +59,5 @@ if(MIDRECOVER_TESTS)
     juce_add_console_app(MidRecoverSnapshot PRODUCT_NAME "MidRecoverSnapshot")
     target_sources(MidRecoverSnapshot PRIVATE tests/snapshot.cpp)
     target_compile_definitions(MidRecoverSnapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-    target_link_libraries(MidRecoverSnapshot PRIVATE MidRecover juce::juce_audio_utils juce::juce_dsp)
+    target_link_libraries(MidRecoverSnapshot PRIVATE MidRecover MidRecoverFonts juce::juce_audio_utils juce::juce_dsp)
 endif()

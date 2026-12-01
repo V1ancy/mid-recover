@@ -15,7 +15,7 @@ pdfmetrics.registerFont(TTFont("BodyB", F + "DejaVuSans-Bold.ttf"))
 pdfmetrics.registerFont(TTFont("BodyI", F + "DejaVuSans-Oblique.ttf"))
 pdfmetrics.registerFontFamily("Body", normal="Body", bold="BodyB", italic="BodyI", boldItalic="BodyB")
 
-ACCENT = colors.HexColor("#2e9e78")
+ACCENT = colors.HexColor("#a5631b")
 AMBER = colors.HexColor("#c47f1c")
 INK = colors.HexColor("#1d1d22")
 GREY = colors.HexColor("#6b6b73")
@@ -53,7 +53,7 @@ S.append(Spacer(1, 70 * mm))
 S.append(Paragraph("DVIANCE", ParagraphStyle("c1", fontName="BodyB", fontSize=34, leading=40, textColor=INK)))
 S.append(Paragraph("MID RECOVER", ParagraphStyle("c2", fontName="BodyB", fontSize=34, leading=42, textColor=ACCENT)))
 S.append(Spacer(1, 8))
-S.append(Paragraph("Manuel d'utilisation — version 1.7", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
+S.append(Paragraph("Manuel d'utilisation — version 1.8", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
 S.append(Spacer(1, 18))
 S.append(Paragraph("Restauration du mid, compatibilité mono et phantom center, en trois bandes.<br/>"
                    "VST3 (Windows, macOS), AU (macOS) et JSFX (REAPER).",
@@ -91,7 +91,7 @@ S.append(PageBreak())
 P("3. L'interface", h1)
 img = Image(os.path.join(os.path.dirname(os.path.abspath(__file__)), "MidRecover_interface.png"), width=170 * mm, height=170 * mm * 712 / 1290)
 S.append(img)
-S.append(Paragraph("Exemple : Mono Guard actif sur le médium et l'aigu, Recover à 150 % sur le grave, Gain match actif. À droite, le vectorscope et l'historique de corrélation.", small))
+S.append(Paragraph("Exemple : Mono Guard actif sur le médium et l'aigu, Recover à 150 % sur le grave, Gain match actif. À droite : vectorscope, largeur par fréquence et historique de corrélation.", small))
 P("L'interface se lit de haut en bas. La <b>barre du haut</b> réunit les presets, le comparateur A/B, la case Single "
   "band, le Bypass, le mode de traitement, le menu Monitor (ce que vous écoutez) et l'interrupteur Tips. Viennent ensuite <b>trois cadres de bande</b>, grave, médium et aigu ; leur titre "
   "indique la plage de fréquences réelle, mise à jour quand vous déplacez les crossovers. Chaque cadre contient le "
@@ -100,16 +100,17 @@ P("L'interface se lit de haut en bas. La <b>barre du haut</b> réunit les preset
 P("Le cadre <b>GLOBAL</b> rassemble les réglages communs aux trois bandes : les deux fréquences de séparation, la "
   "tolérance et la réaction du Mono Guard, le Focus et la protection des transitoires du phantom center, le gain de sortie et le Gain match. Tout en bas, le "
   "<b>panneau Tips</b> donne un diagnostic en temps réel. Le cadre <b>ANALYSE</b>, à droite, montre le vectorscope et "
-  "l'historique de corrélation (chapitre 9).")
+  "la largeur par fréquence et l'historique de corrélation (chapitre 9).")
 P("La fenêtre est redimensionnable : tirez son coin inférieur droit. Les proportions sont conservées, de 60 à 160 % de "
   "la taille d'origine, et la taille est mémorisée avec le projet.")
 
 P("Lire le vumètre de corrélation", h2)
 P("Chaque bande a un vumètre gradué de +1 à −1. En haut (+1), la bande est parfaitement mono ; au milieu (0), gauche et "
   "droite n'ont aucun lien ; en bas (−1), tout s'annule en mono. Le <b>trait blanc</b> montre le signal qui entre. La "
-  "<b>barre</b> montre le signal qui sort après traitement : verte quand c'est sain, rouge sous zéro. Le <b>trait "
-  "orange</b> est la tolérance du Mono Guard. La fine <b>jauge orange</b> à droite descend quand Guard rétrécit la bande, "
-  "comme un indicateur de réduction de gain, avec le pourcentage affiché au-dessus.")
+  "<b>barre</b> montre le signal qui sort après traitement : crème quand c'est sain, rouge sous zéro. Le <b>trait "
+  "ambre</b> est la tolérance du Mono Guard. La fine <b>jauge ambre</b> à droite descend quand Guard rétrécit la bande, "
+  "comme un indicateur de réduction de gain ; quand Guard est coché, le pourcentage de réduction s'affiche sous les "
+  "valeurs in et out.")
 
 # ------------------------------------------------------------------ 4
 S.append(PageBreak())
@@ -174,18 +175,18 @@ table([
 # ------------------------------------------------------------------ 5
 P("5. Mono Guard", h1)
 P("Mono Guard protège une bande contre les pertes en mono sans que vous ayez à surveiller le vumètre. Cochez Guard sur "
-  "une bande : tant que sa corrélation de sortie reste au-dessus du trait orange, il ne fait rien. Si elle descend "
+  "une bande : tant que sa corrélation de sortie reste au-dessus du trait ambre, il ne fait rien. Si elle descend "
   "durablement dessous, il calcule la largeur exacte qui permet de revenir au niveau du trait, en tenant compte de ce "
   "que Recover replie au centre, et s'y rend en douceur. La correction est proportionnelle : un petit écart donne une "
   "petite correction. La quantité repliée suit le réglage Recover de la bande ; à 0 %, Guard se contente de rétrécir.")
 P("Guard mesure la corrélation sur une durée qui dépend de la Réaction, alors que le vumètre de la bande montre "
-  "l'image en temps réel. Il est donc normal de voir la barre plonger brièvement sous le trait orange sans que Guard "
+  "l'image en temps réel. Il est donc normal de voir la barre plonger brièvement sous le trait ambre sans que Guard "
   "intervienne : il ignore les creux passagers et ne corrige que ce qui dure.", note)
 P("La <b>Tolérance</b> fixe ce seuil. <b>Strict</b> (0,3) intervient tôt et garde une image serrée, utile pour la radio, "
   "les clubs ou la gravure vinyle. <b>Équilibré</b> (0) laisse passer tout le stéréo large mais sain et n'agit que "
   "quand une bande commence à s'annuler en mono ; il convient à la plupart des situations. <b>Large</b> (−0,3) laisse "
   "beaucoup de liberté et ne rattrape que les annulations franches. Pour un réglage fin, "
-  "faites glisser le trait orange directement sur n'importe quel vumètre ; la tolérance passe alors en <b>Perso</b> et sa "
+  "faites glisser le trait ambre directement sur n'importe quel vumètre ; la tolérance passe alors en <b>Perso</b> et sa "
   "valeur s'affiche dans le cadre GLOBAL.")
 P("La <b>Réaction</b> règle à la fois la durée de mesure et la vitesse de correction. <b>Lente</b> agit comme une correction invisible qui suit l'évolution du morceau, "
   "idéale en mastering. <b>Moyenne</b> convient au mix. <b>Rapide</b> attrape les effets stéréo ponctuels, au risque "
@@ -283,8 +284,13 @@ P("<b>Vectorscope.</b> Le cadre ANALYSE montre le signal de sortie tel que vous 
   "forme une ligne verticale (axe M) ; plus l'image est large, plus le nuage s'étale ; un nuage qui penche vers "
   "l'horizontale (axe S) signale du contenu en opposition de phase, qui s'annulera en mono. Les diagonales L et R "
   "indiquent les sons pannés à fond.")
-P("<b>Historique de corrélation.</b> Sous le vectorscope, la courbe retrace la corrélation globale de sortie sur les "
-  "cinq dernières secondes, avec la tolérance du Mono Guard en orange. Elle distingue un problème ponctuel, comme un "
+P("<b>Largeur par fréquence.</b> Sous le vectorscope, cet afficheur montre la largeur du signal de sortie sur tout le "
+  "spectre, de 20 Hz à 20 kHz. Chaque barre s'ouvre de part et d'autre de la ligne centrale : une ligne fine signifie "
+  "du mono, une barre haute du stéréo large. Les lignes horizontales marquent le point où le Side égale le Mid ; "
+  "au-delà, la barre passe au rouge, signe de contenu qui s'annulera en mono. Les crossovers sont indiqués en "
+  "pointillés ambre, ce qui aide à les placer autour de la zone trop large.")
+P("<b>Historique de corrélation.</b> Sous l'afficheur de largeur, la courbe retrace la corrélation globale de sortie sur les "
+  "cinq dernières secondes, avec la tolérance du Mono Guard en ambre. Elle distingue un problème ponctuel, comme un "
   "effet sur quelques notes que Guard suffit à traiter, d'un problème permanent, qu'il vaut mieux corriger avec Width "
   "et Recover.")
 
@@ -301,7 +307,7 @@ P("Quand <b>Tips</b> est activé, chaque réglage affiche une info-bulle au surv
 P("11. Méthodes de travail", h1)
 P("Rattraper une source trop large", h2)
 P("Placez Mid Recover sur la piste ou le bus concerné. Repérez la bande dont le trait blanc est bas ou sous zéro. "
-  "Laissez Recover à 100 % et descendez Width de cette bande jusqu'à ce que la barre repasse au vert, en général entre 30 "
+  "Laissez Recover à 100 % et descendez Width de cette bande jusqu'à ce que la barre ne soit plus rouge, en général entre 30 "
   "et 70 %. Comparez en Mono check : la source doit garder son niveau et sa présence. Si le problème est intermittent, "
   "laissez Width à 100 % et cochez plutôt Guard.")
 P("Un grave mono et solide", h2)
@@ -329,7 +335,7 @@ P("<b>Quelle version ai-je ?</b> Le numéro est affiché à côté du nom du plu
   "chaque mise à jour, ce qui permet aussi à votre DAW de détecter la nouvelle version.")
 P("<b>Le plugin accepte-t-il le mono ?</b> Non, il est conçu pour une entrée et une sortie stéréo.")
 S.append(Spacer(1, 16))
-P("DVIANCE Mid Recover 1.7 — DVIANCE, Bruxelles.", small)
+P("DVIANCE Mid Recover 1.8 — DVIANCE, Bruxelles.", small)
 
 
 # ------------------------------------------------------------------ page decoration

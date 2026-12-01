@@ -1,7 +1,9 @@
 #pragma once
 
 #include <juce_audio_utils/juce_audio_utils.h>
+#include <juce_dsp/juce_dsp.h>
 #include "PluginProcessor.h"
+#include "Look.h"
 
 // The whole interface, designed at a fixed base size; the editor scales it.
 class MidRecoverView : public juce::Component, private juce::Timer
@@ -45,7 +47,7 @@ private:
     float param (const juce::String& id) const;
 
     MidRecoverProcessor& proc;
-    juce::LookAndFeel_V4 lnf;
+    HardwareLookAndFeel lnf;
 
     Knob bandKnobs[3][4];   // width, recover, center, phantom
     juce::ToggleButton autoBtn[3];
@@ -65,7 +67,13 @@ private:
     float scopeScale = 0.1f, corrNow = 1;
     std::vector<float> corrHistory = std::vector<float> (150, 1.0f);
     int corrPos = 0;
-    juce::Rectangle<int> analysisPanel, scopeArea, historyArea;
+    juce::Rectangle<int> analysisPanel, scopeArea, historyArea, widthArea;
+    // width-per-frequency analyser (GUI thread, from the scope buffer)
+    juce::dsp::FFT widthFft { 11 };
+    std::vector<float> fftMid = std::vector<float> (4096), fftSide = std::vector<float> (4096), fftWin = std::vector<float> (2048);
+    std::vector<float> widthBands = std::vector<float> (64, 0.0f);
+    void updateWidthSpectrum();
+    void drawWidthSpectrum (juce::Graphics&);
     juce::ToggleButton singleBtn { "Single band" };
     std::unique_ptr<ButtonAtt> singleAtt;
     juce::ToggleButton gainMatchBtn { "Gain match" };
