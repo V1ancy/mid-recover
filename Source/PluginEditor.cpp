@@ -23,7 +23,7 @@ MidRecoverView::MidRecoverView (MidRecoverProcessor& p)
     : proc (p)
 {
     setLookAndFeel (&lnf);
-    for (int i = 0; i < 2048; ++i) fftWin[(size_t) i] = 0.5f - 0.5f * std::cos (2.0f * juce::MathConstants<float>::pi * (float) i / 2048.0f);
+    for (int i = 0; i < 4096; ++i) fftWin[(size_t) i] = 0.5f - 0.5f * std::cos (2.0f * juce::MathConstants<float>::pi * (float) i / 4096.0f);
 
     const char* knobId[4] = { "width", "recover", "center", "phantom" };
     const char* knobTitle[4] = { "Width", "Recover", "Center", "Phantom" };
@@ -336,7 +336,7 @@ void MidRecoverView::resized()
         a.removeFromTop (24);
         scopeArea = a.removeFromTop (196).withSizeKeepingCentre (196, 196);
         a.removeFromTop (26);
-        widthArea = a.removeFromTop (112);
+        widthArea = a.removeFromTop (132);
         a.removeFromTop (26);
         historyArea = a.withTrimmedBottom (18);
     }
@@ -659,49 +659,62 @@ void MidRecoverView::paint (juce::Graphics& g)
 
 void MidRecoverView::updateWidthSpectrum()
 {
+    // complex spectra of L and R over the last 4096 output samples
     const int w = proc.engine.scopeWrite.load();
-    std::fill (fftMid.begin(), fftMid.end(), 0.0f);
-    std::fill (fftSide.begin(), fftSide.end(), 0.0f);
-    for (int i = 0; i < 2048; ++i)
+    std::fill (fftL.begin(), fftL.end(), 0.0f);
+    std::fill (fftR.begin(), fftR.end(), 0.0f);
+    for (int i = 0; i < 4096; ++i)
     {
-        const int idx = (w - 2048 + i) & (dmr::Engine::scopeSize - 1);
-        const float l = proc.engine.scopeL[idx], r = proc.engine.scopeR[idx];
-        fftMid[(size_t) i] = 0.5f * (l + r) * fftWin[(size_t) i];
-        fftSide[(size_t) i] = 0.5f * (l - r) * fftWin[(size_t) i];
+        const int idx = (w - 4096 + i) & (dmr::Engine::scopeSize - 1);
+        fftL[(size_t) i] = proc.engine.scopeL[idx] * fftWin[(size_t) i];
+        fftR[(size_t) i] = proc.engine.scopeR[idx] * fftWin[(size_t) i];
     }
-    widthFft.performFrequencyOnlyForwardTransform (fftMid.data());
-    widthFft.performFrequencyOnlyForwardTransform (fftSide.data());
+    widthFft.performRealOnlyForwardTransform (fftL.data(), true);
+    widthFft.performRealOnlyForwardTransform (fftR.data(), true);
 
     const double sr = proc.currentSampleRate > 0 ? proc.currentSampleRate : 48000.0;
-    const int nb = (int) widthBands.size();
-    for (int k = 0; k < nb; ++k)
+    for (int k = 0; k < ribbonBands; ++k)
     {
-        const double f0 = 20.0 * std::pow (1000.0, (double) k / nb), f1 = 20.0 * std::pow (1000.0, (double) (k + 1) / nb);
-        int b0 = (int) std::floor (f0 * 2048.0 / sr), b1 = (int) std::ceil (f1 * 2048.0 / sr);
-        b0 = juce::jlimit (1, 1023, b0); b1 = juce::jlimit (b0 + 1, 1024, b1);
-        double pm = 0, ps = 0;
-        for (int i = b0; i < b1; ++i) { pm += (double) fftMid[(size_t) i] * fftMid[(size_t) i]; ps += (double) fftSide[(size_t) i] * fftSide[(size_t) i]; }
-        const float target = (pm + ps) > 1e-9 ? (float) (ps / (pm + ps)) : 0.0f;
-        widthBands[(size_t) k] += (target - widthBands[(size_t) k]) * 0.25f;
+        const double f0 = 20.0 * std::pow (1000.0, (double) k / ribbonBands), f1 = 20.0 * std::pow (1000.0, (double) (k + 1) / ribbonBands);
+        int b0 = (int) std::floor (f0 * 4096.0 / sr), b1 = (int) std::ceil (f1 * 4096.0 / sr);
+        b0 = juce::jlimit (1, 2047, b0); b1 = juce::jlimit (b0 + 1, 2048, b1);
+        double pl = 0, pr = 0, re = 0, im = 0;
+        for (int i = b0; i < b1; ++i)
+        {
+            const double lr = fftL[(size_t) (2 * i)], li = fftL[(size_t) (2 * i + 1)];
+            const double rr = fftR[(size_t) (2 * i)], ri = fftR[(size_t) (2 * i + 1)];
+            pl += lr * lr + li * li; pr += rr * rr + ri * ri;
+            re += lr * rr + li * ri;           // L . conj(R)
+            im += li * rr - lr * ri;
+        }
+        // short temporal averaging: makes coherence meaningful and the ribbon calm
+        const double a = 0.18;
+        bPL[(size_t) k] += (pl - bPL[(size_t) k]) * a; bPR[(size_t) k] += (pr - bPR[(size_t) k]) * a;
+        bRe[(size_t) k] += (re - bRe[(size_t) k]) * a; bIm[(size_t) k] += (im - bIm[(size_t) k]) * a;
     }
 }
 
 void MidRecoverView::drawWidthSpectrum (juce::Graphics& g)
 {
+    // stereo ribbon: centre = pan (up = left, down = right), thickness = 1 - coherence (wide / decorrelated),
+    // colour = phase (cream in phase, red towards opposition)
     auto w = widthArea.toFloat();
     ui::drawDisplay (g, w);
-    auto in = w.reduced (6.0f, 6.0f).withTrimmedBottom (10.0f);
+    auto in = w.reduced (16.0f, 6.0f).withTrimmedBottom (10.0f);
     const float y0 = in.getCentreY(), half = in.getHeight() * 0.5f;
     auto xOf = [&] (double f) { return in.getX() + (float) (std::log (f / 20.0) / std::log (1000.0)) * in.getWidth(); };
 
     g.setColour (ui::dispLine);
     for (double f : { 100.0, 1000.0, 10000.0 }) g.drawVerticalLine ((int) xOf (f), in.getY(), in.getBottom());
-    g.drawHorizontalLine ((int) (y0 - half * 0.5f), in.getX(), in.getRight());   // S = M  (correlation 0)
-    g.drawHorizontalLine ((int) (y0 + half * 0.5f), in.getX(), in.getRight());
+    g.drawHorizontalLine ((int) y0, in.getX(), in.getRight());
+    g.setColour (ui::dispSub);
+    g.setFont (ui::font (9.0f, 2));
+    g.drawText ("L", juce::Rectangle<float> (w.getX() + 3, in.getY() - 1, 10, 10), juce::Justification::centred);
+    g.drawText ("R", juce::Rectangle<float> (w.getX() + 3, in.getBottom() - 9, 10, 10), juce::Justification::centred);
 
     if (param ("single") < 0.5f)
     {
-        g.setColour (ui::amber.withAlpha (0.55f));
+        g.setColour (ui::amber.withAlpha (0.5f));
         for (auto id : { "f1", "f2" })
         {
             const float f = id[1] == '1' ? param ("f1") : juce::jmax (param ("f2"), param ("f1") * 2.0f);
@@ -710,14 +723,41 @@ void MidRecoverView::drawWidthSpectrum (juce::Graphics& g)
         }
     }
 
-    const int nb = (int) widthBands.size();
-    const float bw = in.getWidth() / (float) nb;
-    for (int k = 0; k < nb; ++k)
+    // one continuous ribbon: upper and lower contours in a single path, colour as a horizontal gradient
+    std::vector<float> xs, top, bot, phs;
+    for (int k = 0; k < ribbonBands; ++k)
     {
-        const float v = juce::jlimit (0.0f, 1.0f, widthBands[(size_t) k]);
-        const float hgt = juce::jmax (0.6f, v * half);
-        g.setColour ((v > 0.5f ? ui::warn : ui::good).withAlpha (0.85f));
-        g.fillRect (in.getX() + bw * (float) k + 0.4f, y0 - hgt, bw - 0.8f, hgt * 2.0f);
+        const double pl = bPL[(size_t) k], pr = bPR[(size_t) k], tot = pl + pr;
+        float c = y0, t = 0.6f, ph = 1.0f;
+        if (tot > 1e-10)
+        {
+            const double cross = std::sqrt (bRe[(size_t) k] * bRe[(size_t) k] + bIm[(size_t) k] * bIm[(size_t) k]);
+            const double coh = (pl > 0 && pr > 0) ? juce::jlimit (0.0, 1.0, cross * cross / (pl * pr)) : 1.0;
+            const float pan = (float) ((pl - pr) / tot);                       // +1 left ... -1 right
+            c = y0 - pan * half * 0.5f;
+            t = juce::jmax (0.6f, (float) std::sqrt (1.0 - coh) * half * 0.48f);
+            ph = (float) (2.0 * bRe[(size_t) k] / tot);                       // correlation: 1 in phase, -1 opposed
+        }
+        xs.push_back (in.getX() + in.getWidth() * ((float) k + 0.5f) / (float) ribbonBands);
+        top.push_back (c - t); bot.push_back (c + t); phs.push_back (ph);
+    }
+    juce::Path ribbon;
+    ribbon.startNewSubPath (xs.front(), top.front());
+    for (size_t i = 1; i < xs.size(); ++i) ribbon.lineTo (xs[i], top[i]);
+    for (size_t i = xs.size(); i-- > 0;) ribbon.lineTo (xs[i], bot[i]);
+    ribbon.closeSubPath();
+
+    juce::ColourGradient grad (ui::good, xs.front(), 0, ui::good, xs.back(), 0, false);
+    for (size_t i = 0; i < xs.size(); ++i)
+    {
+        const float redness = juce::jlimit (0.0f, 1.0f, (-phs[i] - 0.08f) * 2.5f);   // only real phase opposition turns red
+        grad.addColour ((double) i / (double) (xs.size() - 1), ui::good.interpolatedWith (ui::warn, redness).withAlpha (0.9f));
+    }
+    {
+        juce::Graphics::ScopedSaveState clip (g);
+        g.reduceClipRegion (in.expanded (0, 5).toNearestInt());
+        g.setGradientFill (grad);
+        g.fillPath (ribbon);
     }
 
     g.setColour (ui::dispSub);
@@ -757,7 +797,7 @@ void MidRecoverView::drawAnalysis (juce::Graphics& g)
     }
 
     // ---- width per frequency
-    caption (g, widthArea.withY (widthArea.getY() - 20).withHeight (14), fr ("LARGEUR / FRÉQUENCE"), 136);
+    caption (g, widthArea.withY (widthArea.getY() - 20).withHeight (14), fr ("STÉRÉO / FRÉQUENCE"), 132);
     drawWidthSpectrum (g);
 
     // ---- correlation history (5 s)

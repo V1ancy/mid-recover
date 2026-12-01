@@ -53,7 +53,7 @@ S.append(Spacer(1, 70 * mm))
 S.append(Paragraph("DVIANCE", ParagraphStyle("c1", fontName="BodyB", fontSize=34, leading=40, textColor=INK)))
 S.append(Paragraph("MID RECOVER", ParagraphStyle("c2", fontName="BodyB", fontSize=34, leading=42, textColor=ACCENT)))
 S.append(Spacer(1, 8))
-S.append(Paragraph("Manuel d'utilisation — version 1.8", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
+S.append(Paragraph("Manuel d'utilisation — version 1.9", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
 S.append(Spacer(1, 18))
 S.append(Paragraph("Restauration du mid, compatibilité mono et phantom center, en trois bandes.<br/>"
                    "VST3 (Windows, macOS), AU (macOS) et JSFX (REAPER).",
@@ -91,7 +91,7 @@ S.append(PageBreak())
 P("3. L'interface", h1)
 img = Image(os.path.join(os.path.dirname(os.path.abspath(__file__)), "MidRecover_interface.png"), width=170 * mm, height=170 * mm * 724 / 1290)
 S.append(img)
-S.append(Paragraph("Exemple : Mono Guard actif sur le médium et l'aigu, Recover à 150 % sur le grave, Gain match actif. À droite : vectorscope, largeur par fréquence et historique de corrélation.", small))
+S.append(Paragraph("Exemple : Mono Guard actif sur le médium et l'aigu, Recover à 150 % sur le grave, Gain match actif. À droite : vectorscope, ruban stéréo par fréquence et historique de corrélation.", small))
 P("L'interface se lit de haut en bas. La <b>barre du haut</b> réunit les presets, le comparateur A/B, la case Single "
   "band, le Bypass, le mode de traitement, le menu Monitor (ce que vous écoutez) et l'interrupteur Tips. Viennent ensuite <b>trois cadres de bande</b>, grave, médium et aigu ; leur titre "
   "indique la plage de fréquences réelle, mise à jour quand vous déplacez les crossovers. Chaque cadre contient le "
@@ -100,7 +100,7 @@ P("L'interface se lit de haut en bas. La <b>barre du haut</b> réunit les preset
 P("Le cadre <b>GLOBAL</b> rassemble les réglages communs aux trois bandes : les deux fréquences de séparation, la "
   "tolérance et la réaction du Mono Guard, le Focus et la protection des transitoires du phantom center, le gain de sortie et le Gain match. Tout en bas, le "
   "<b>panneau Tips</b> donne un diagnostic en temps réel. Le cadre <b>ANALYSE</b>, à droite, montre le vectorscope et "
-  "la largeur par fréquence et l'historique de corrélation (chapitre 9).")
+  "le ruban stéréo par fréquence et l'historique de corrélation (chapitre 9).")
 P("La fenêtre est redimensionnable : tirez son coin inférieur droit. Les proportions sont conservées, de 60 à 160 % de "
   "la taille d'origine, et la taille est mémorisée avec le projet.")
 
@@ -284,12 +284,15 @@ P("<b>Vectorscope.</b> Le cadre ANALYSE montre le signal de sortie tel que vous 
   "forme une ligne verticale (axe M) ; plus l'image est large, plus le nuage s'étale ; un nuage qui penche vers "
   "l'horizontale (axe S) signale du contenu en opposition de phase, qui s'annulera en mono. Les diagonales L et R "
   "indiquent les sons pannés à fond.")
-P("<b>Largeur par fréquence.</b> Sous le vectorscope, cet afficheur montre la largeur du signal de sortie sur tout le "
-  "spectre, de 20 Hz à 20 kHz. Chaque barre s'ouvre de part et d'autre de la ligne centrale : une ligne fine signifie "
-  "du mono, une barre haute du stéréo large. Les lignes horizontales marquent le point où le Side égale le Mid ; "
-  "au-delà, la barre passe au rouge, signe de contenu qui s'annulera en mono. Les crossovers sont indiqués en "
-  "pointillés ambre, ce qui aide à les placer autour de la zone trop large.")
-P("<b>Historique de corrélation.</b> Sous l'afficheur de largeur, la courbe retrace la corrélation globale de sortie sur les "
+P("<b>Ruban stéréo par fréquence.</b> Sous le vectorscope, un ruban parcourt le spectre de 20 Hz à 20 kHz et "
+  "montre à la fois la largeur, la position et la phase de chaque zone de fréquences. Son <b>épaisseur</b> indique la "
+  "largeur : un ruban fin signale un contenu cohérent, mono ou simplement panné ; un ruban épais, un contenu large ou "
+  "décorrélé. Sa <b>position</b> indique le placement : il monte quand le contenu penche à gauche (L) et descend "
+  "quand il penche à droite (R). Sa <b>couleur</b> indique la phase : crème quand tout va bien, rouge quand le contenu "
+  "est en opposition de phase et s'annulera en mono. Les crossovers sont indiqués en pointillés ambre. Un grave qui "
+  "s'épaissit ou rougit est le signe typique d'un bas trop large, à resserrer avec Width sur la bande grave. Comme "
+  "tout affichage, il guide l'écoute sans la remplacer : vérifiez toujours en Mono check.")
+P("<b>Historique de corrélation.</b> Sous le ruban, la courbe retrace la corrélation globale de sortie sur les "
   "cinq dernières secondes, avec la tolérance du Mono Guard en ambre. Elle distingue un problème ponctuel, comme un "
   "effet sur quelques notes que Guard suffit à traiter, d'un problème permanent, qu'il vaut mieux corriger avec Width "
   "et Recover.")
@@ -335,7 +338,7 @@ P("<b>Quelle version ai-je ?</b> Le numéro est affiché à côté du nom du plu
   "chaque mise à jour, ce qui permet aussi à votre DAW de détecter la nouvelle version.")
 P("<b>Le plugin accepte-t-il le mono ?</b> Non, il est conçu pour une entrée et une sortie stéréo.")
 S.append(Spacer(1, 16))
-P("DVIANCE Mid Recover 1.8 — DVIANCE, Bruxelles.", small)
+P("DVIANCE Mid Recover 1.9 — DVIANCE, Bruxelles.", small)
 
 
 # ------------------------------------------------------------------ page decoration

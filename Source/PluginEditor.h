@@ -68,10 +68,12 @@ private:
     std::vector<float> corrHistory = std::vector<float> (150, 1.0f);
     int corrPos = 0;
     juce::Rectangle<int> analysisPanel, scopeArea, historyArea, widthArea;
-    // width-per-frequency analyser (GUI thread, from the scope buffer)
-    juce::dsp::FFT widthFft { 11 };
-    std::vector<float> fftMid = std::vector<float> (4096), fftSide = std::vector<float> (4096), fftWin = std::vector<float> (2048);
-    std::vector<float> widthBands = std::vector<float> (64, 0.0f);
+    // stereo ribbon per frequency (GUI thread, from the scope buffer): pan, coherence and phase per band
+    juce::dsp::FFT widthFft { 12 };
+    std::vector<float> fftL = std::vector<float> (8192), fftR = std::vector<float> (8192), fftWin = std::vector<float> (4096);
+    static constexpr int ribbonBands = 72;
+    std::vector<double> bPL = std::vector<double> (ribbonBands, 0.0), bPR = std::vector<double> (ribbonBands, 0.0),
+                        bRe = std::vector<double> (ribbonBands, 0.0), bIm = std::vector<double> (ribbonBands, 0.0);
     void updateWidthSpectrum();
     void drawWidthSpectrum (juce::Graphics&);
     juce::ToggleButton singleBtn { "Single band" };
