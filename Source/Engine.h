@@ -304,7 +304,8 @@ public:
         P = p;
         ff2 = std::max (p.f2, p.f1 * 2);
         if (fresh && p.mode != activeMode) enterMode (p.mode);   // nothing played yet: switch at once
-        if (std::abs (p.f1 - wf1) > 0.01 || std::abs (ff2 - wf2) > 0.01) { designWeights(); wf1 = p.f1; wf2 = ff2; }
+        if (std::abs (p.f1 - wf1) > 0.01 || std::abs (ff2 - wf2) > 0.01 || p.singleBand != wSingle)
+        { designWeights(); wf1 = p.f1; wf2 = ff2; wSingle = p.singleBand; }
 
         for (int b = 0; b < 3; ++b)
         {
@@ -547,14 +548,17 @@ private:
         set.f1 = P.f1; set.f2 = ff2;
     }
 
+    // phantom centre never acts on the low end: steep high-pass weight (8th order) at the Low/Mid
+    // crossover (120 Hz in single band), about -48 dB one octave below
     void designWeights()
     {
+        const double fc = P.singleBand ? 120.0 : P.f1;
         for (int k = 0; k <= Ns / 2; ++k)
         {
             const double f = (double) k * sr / Ns;
-            wLo[(size_t) k] = 1 / (1 + std::pow (f / P.f1, 4.0));
+            wLo[(size_t) k] = k == 0 ? 0 : 1 / (1 + std::pow (fc / f, 8.0));          // low-end exclusion (high-pass)
             wHi[(size_t) k] = k == 0 ? 0 : 1 / (1 + std::pow (ff2 / f, 4.0));
-            wMi[(size_t) k] = std::max (0.0, 1 - wLo[(size_t) k] - wHi[(size_t) k]);
+            wMi[(size_t) k] = std::max (0.0, wLo[(size_t) k] - wHi[(size_t) k]);
         }
     }
 
@@ -631,8 +635,8 @@ private:
         {
             const double mk = (k == 0 || k == h2) ? mask[(size_t) k]
                                                   : 0.25 * mask[(size_t) (k - 1)] + 0.5 * mask[(size_t) k] + 0.25 * mask[(size_t) (k + 1)];
-            const double gain = listen ? 1.0
-                              : (P.singleBand ? gp[1] : wLo[(size_t) k] * gp[0] + wMi[(size_t) k] * gp[1] + wHi[(size_t) k] * gp[2]) * tw[(size_t) k];
+            const double gain = listen ? wLo[(size_t) k]
+                              : (P.singleBand ? gp[1] * wLo[(size_t) k] : wMi[(size_t) k] * gp[1] + wHi[(size_t) k] * gp[2]) * tw[(size_t) k];
             cd y = gain * mk * midSpec[(size_t) k];
             if (k == 0 || k == h2) y = cd (y.real(), 0);
             Zs[(size_t) k] = y;
@@ -653,6 +657,7 @@ private:
     double modeGain = 1, modeStep = 0.002;
     bool fresh = true;
     double wf1 = -1, wf2 = -1, zf1 = 180, zf2 = 2500;
+    bool wSingle = false;
     double ff2 = 2500, ksm = 0, kenv = 0, psc = 0, psa = 0, og = 1;
     double kgm = 0, kgs = 0, gmIn = 0, gmOut = 0, gm = 1, pta = 0;
     double kfade = 0, act = 1, mixS = 1, cLL = 0, cRR = 0, cLR = 0;

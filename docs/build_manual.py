@@ -53,7 +53,7 @@ S.append(Spacer(1, 70 * mm))
 S.append(Paragraph("DVIANCE", ParagraphStyle("c1", fontName="BodyB", fontSize=34, leading=40, textColor=INK)))
 S.append(Paragraph("MID RECOVER", ParagraphStyle("c2", fontName="BodyB", fontSize=34, leading=42, textColor=ACCENT)))
 S.append(Spacer(1, 8))
-S.append(Paragraph("Manuel d'utilisation — version 1.9.1", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
+S.append(Paragraph("Manuel d'utilisation — version 1.9.2", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
 S.append(Spacer(1, 18))
 S.append(Paragraph("Restauration du mid, compatibilité mono et phantom center, en trois bandes.<br/>"
                    "VST3 (Windows, macOS), AU (macOS) et JSFX (REAPER).",
@@ -145,8 +145,10 @@ P("<b>Center</b> est le gain du Mid de la bande, de −12 à +12 dB. Il avance o
   "canaux, à la manière d'un Waves Center. C'est un réglage large : il entraîne aussi la part centrale des éléments "
   "pannés et des réverbérations.")
 P("<b>Phantom</b> est le gain du centre fantôme, de −6 à +6 dB par pas de 0,05 dB. Contrairement à Center, il ne touche "
-  "que ce qui arrive au même niveau et en phase des deux côtés, fréquence par fréquence : en pratique la voix lead, le "
-  "kick, la snare et la basse. Il n'est actif qu'en mode Linear phase (voir chapitre 6) ; en Zero latency, le bouton "
+  "que ce qui arrive au même niveau et en phase des deux côtés, fréquence par fréquence : en pratique la voix lead, "
+  "la snare et les attaques. Il n'existe que sur les bandes médium et aigu : le grave, sous la coupure Low/Mid (120 Hz en "
+  "Single band), est volontairement exclu du traitement, filtre raide à l'appui, pour ne jamais modifier l'équilibre "
+  "kick/basse. Il n'est actif qu'en mode Linear phase (voir chapitre 6) ; en Zero latency, le bouton "
   "apparaît grisé.")
 P("<b>Guard</b> active le Mono Guard sur la bande (chapitre 5).")
 
@@ -156,7 +158,7 @@ table([
     ["Width", "0 à 200 %", "100 %", "Largeur de la bande"],
     ["Recover", "0 à 200 %", "100 %", "Repli dans le centre de ce qui s'annulerait en mono ; au-delà de 100 %, renfort mono"],
     ["Center", "−12 à +12 dB", "0 dB", "Gain du Mid de la bande"],
-    ["Phantom", "−6 à +6 dB", "0 dB", "Gain du centre fantôme (Linear phase)"],
+    ["Phantom", "−6 à +6 dB", "0 dB", "Gain du centre fantôme, médium et aigu (Linear phase)"],
     ["Guard", "Off / On", "Off", "Protection mono automatique"],
     ["Low/Mid", "40 à 1000 Hz", "180 Hz", "Séparation grave / médium"],
     ["Mid/High", "1 à 12 kHz", "2,5 kHz", "Séparation médium / aigu (toujours au moins le double de Low/Mid)"],
@@ -232,7 +234,8 @@ P("7. Phantom center", h1)
 P("Le Mid n'est pas « ce qu'on entend au centre » : c'est la somme de ce qui est commun à gauche et à droite. Une guitare "
   "pannée à 70 % ou une réverbération large y laissent une bonne partie de leur énergie. Monter le Mid monte donc aussi "
   "ces éléments et resserre l'image. Le phantom center ne retient que ce que l'oreille place réellement au milieu, ce "
-  "qui permet d'avancer ou de reculer la voix, le kick, la snare et la basse sans toucher à la largeur du reste.")
+  "qui permet d'avancer ou de reculer la voix et la snare sans toucher à la largeur du reste. Le grave est exclu : "
+  "sous la coupure Low/Mid, le phantom center n'agit pas, même en écoute Phantom center only.")
 P("Pour la compatibilité mono, il agit dans les deux sens : remonter légèrement le centre solidifie le mix en mono sans "
   "le rétrécir en stéréo ; le baisser donne une impression de largeur sans pousser le Side, donc sans créer "
   "d'annulations. Il peut aussi dépanner pour rééquilibrer une voix noyée dans un mix dont vous n'avez pas les pistes.")
@@ -340,7 +343,7 @@ P("<b>Quelle version ai-je ?</b> Le numéro est affiché à côté du nom du plu
   "chaque mise à jour, ce qui permet aussi à votre DAW de détecter la nouvelle version.")
 P("<b>Le plugin accepte-t-il le mono ?</b> Non, il est conçu pour une entrée et une sortie stéréo.")
 S.append(Spacer(1, 16))
-P("DVIANCE Mid Recover 1.9.1 — DVIANCE, Bruxelles.", small)
+P("DVIANCE Mid Recover 1.9.2 — DVIANCE, Bruxelles.", small)
 
 
 # ------------------------------------------------------------------ page decoration

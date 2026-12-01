@@ -31,13 +31,14 @@ MidRecoverView::MidRecoverView (MidRecoverProcessor& p)
         "Largeur de la bande. Sous 100 %, le Side est réduit ; au-dessus, la bande est élargie.",
         "Jusqu'à 100 % : replie dans le Mid le Side retiré par Width ou Guard, pour un mono exact. Au-delà (jusqu'à 200 %) : renforce en mono ce qui s'y annule, même à Width 100 %. En Linear phase, au-delà de 100 %, ce que tu rétrécis garde aussi son poids stéréo (logique puissance) : à 200 %, une source pannée ramenée au centre ne perd plus ses 3 dB.",
         "Gain du Mid de la bande, façon Waves Center : avance ou recule ce qui est commun aux deux canaux.",
-        "Gain du centre fantôme : ne touche que ce qui arrive au même niveau et en phase des deux côtés (voix, kick, snare, basse). Actif en mode Linear phase. Mastering : 0,3 à 1,5 dB."
+        "Gain du centre fantôme : ne touche que ce qui arrive au même niveau et en phase des deux côtés (voix, snare, attaques). Le grave sous la coupure Low/Mid est exclu. Actif en mode Linear phase. Mastering : 0,3 à 1,5 dB."
     };
 
     for (int b = 0; b < 3; ++b)
     {
         for (int k = 0; k < 4; ++k)
-            setupKnob (bandKnobs[b][k], juce::String (knobId[k]) + "_" + bandId[b], knobTitle[k], fr (knobTip[k]));
+            if (b > 0 || k != 3)   // no phantom centre on the low band
+                setupKnob (bandKnobs[b][k], juce::String (knobId[k]) + "_" + bandId[b], knobTitle[k], fr (knobTip[k]));
 
         autoBtn[b].setButtonText ("Guard");
         autoBtn[b].setTooltip (fr ("Mono Guard : protège la bande contre les pertes en mono. Si sa compatibilité passe sous la tolérance (trait ambre), elle est rétrécie et repliée dans le centre automatiquement."));
@@ -278,7 +279,7 @@ void MidRecoverView::timerCallback()
     }
     for (int k = 0; k < 2; ++k) { globalKnobs[k].slider.setEnabled (! single); globalKnobs[k].slider.setAlpha (single ? 0.25f : 1.0f); globalKnobs[k].label.setAlpha (single ? 0.25f : 1.0f); }
     const float phantomAlpha = param ("mode") > 0.5f ? 1.0f : 0.35f;
-    for (int b = 0; b < 3; ++b) { bandKnobs[b][3].slider.setAlpha (phantomAlpha); bandKnobs[b][3].label.setAlpha (phantomAlpha); }
+    for (int b = 1; b < 3; ++b) { bandKnobs[b][3].slider.setAlpha (phantomAlpha); bandKnobs[b][3].label.setAlpha (phantomAlpha); }
     for (int k = 2; k <= 3; ++k) { globalKnobs[k].slider.setAlpha (phantomAlpha); globalKnobs[k].label.setAlpha (phantomAlpha); }
 
     const float thr = param ("thr");
@@ -367,7 +368,9 @@ void MidRecoverView::resized()
             bandSection[b][r] = row;
             row.removeFromTop (16);   // section caption
             const int kw = row.getWidth() / 2;
-            for (int k = 0; k < 2; ++k)
+            if (b == 0 && r == 1)   // low band: Center alone, centred
+                row = row.withSizeKeepingCentre (kw, row.getHeight());
+            for (int k = 0; k < (b == 0 && r == 1 ? 1 : 2); ++k)
             {
                 auto cell = row.removeFromLeft (kw).reduced (4, 0);
                 auto& kn = bandKnobs[b][r * 2 + k];
@@ -578,7 +581,7 @@ void MidRecoverView::drawTips (juce::Graphics& g, juce::Rectangle<int> r)
     }
 
     const bool linear = param ("mode") > 0.5f;
-    const bool phantomUsed = param ("phantom_low") != 0 || param ("phantom_mid") != 0 || param ("phantom_high") != 0 || (int) param ("monitor") == 3;
+    const bool phantomUsed = param ("phantom_mid") != 0 || param ("phantom_high") != 0 || (int) param ("monitor") == 3;
     if (! linear && phantomUsed)
         line (fr ("Phantom center : actif uniquement en mode Linear phase."), ui::cool);
     else

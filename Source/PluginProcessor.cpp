@@ -37,7 +37,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout MidRecoverProcessor::createL
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pid ("width", b), 1 }, n + " Width", NormalisableRange<float> (0, 200, 1), 100.0f, pct));
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pid ("recover", b), 1 }, n + " Recover", NormalisableRange<float> (0, 200, 1), 100.0f, pct));
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pid ("center", b), 1 }, n + " Center", NormalisableRange<float> (-12, 12, 0.1f), 0.0f, db));
-        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pid ("phantom", b), 1 }, n + " Phantom Center", NormalisableRange<float> (-6, 6, 0.05f), 0.0f, db));
+        if (b > 0)   // no phantom centre on the low band
+            layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pid ("phantom", b), 1 }, n + " Phantom Center", NormalisableRange<float> (-6, 6, 0.05f), 0.0f, db));
         layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid ("auto", b), 1 }, n + " Mono Guard", false));
     }
 
@@ -68,7 +69,7 @@ void MidRecoverProcessor::updateEngineParams()
         p.width[b] = v (pid ("width", b)) / 100.0;
         p.recover[b] = v (pid ("recover", b)) / 100.0;
         p.centerDb[b] = v (pid ("center", b));
-        p.phantomDb[b] = v (pid ("phantom", b));
+        p.phantomDb[b] = b > 0 ? v (pid ("phantom", b)) : 0.0;
         p.autoOn[b] = v (pid ("auto", b)) > 0.5;
     }
     static const double reactionMs[3] = { 300.0, 80.0, 20.0 };

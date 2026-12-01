@@ -366,6 +366,23 @@ int main()
         check (worst200 < 0.3, "Recover 200 % (linear phase, power): narrowed panned source keeps its stereo weight, flat across frequency");
     }
 
+    // Phantom centre never touches the low end (below the Low/Mid crossover)
+    {
+        auto gainAt = [&] (double f)
+        {
+            Engine e; e.prepare (sr); Engine::Params p; p.mode = 1; p.phantomDb[1] = 6; p.phantomDb[2] = 6;
+            e.setParams (p);
+            const size_t n9 = 3 * 48000;
+            std::vector<float> l (n9), r (n9);
+            for (size_t i = 0; i < n9; ++i) { l[i] = 0.3f * (float) std::sin (2 * dmr::kPi * f * i / sr); r[i] = l[i]; }
+            auto x = l; run (e, l, r);
+            return 20 * std::log10 (rms (l, n9 / 2, n9) / rms (x, n9 / 2, n9));
+        };
+        const double g50 = gainAt (50), g90 = gainAt (90), g1k = gainAt (1000);
+        std::printf ("      phantom +6 dB (mid/high), centred tones: 50 Hz %+.2f dB, 90 Hz %+.2f dB, 1 kHz %+.2f dB\n", g50, g90, g1k);
+        check (std::abs (g50) < 0.05 && std::abs (g90) < 0.1 && std::abs (g1k - 6) < 0.15, "Phantom centre: low end excluded, mids follow the gain");
+    }
+
     std::printf (fails ? "\n%d check(s) failed\n" : "\nall checks passed\n", fails);
     return fails ? 1 : 0;
 }
