@@ -140,7 +140,7 @@ struct Band
     }
 
     // widest guard factor (0..1) keeping corr_out = (Mo - So) / (Mo + So) >= thr
-    double guardTarget (double thr) const
+    double guardTarget (double thr, bool power) const
     {
         const double k = (1 + thr) / (1 - thr);                                 // Mo >= k * So
         const double esp = std::max (0.0, gEs - (gEm > 1e-12 ? gEms * gEms / gEm : 0.0));   // side part that cancels
@@ -148,7 +148,9 @@ struct Band
         auto ok = [&] (double u)                                                 // u = effective width
         {
             const double inj = rc * (1 - std::min (u, 1.0)) + ex;
-            const double mo = cs * cs * gEm + inj * inj * esp;
+            const double pw = power ? ex * (1 - std::min (u, 1.0)) : 0.0;           // power part: correlated side folded back
+            const double al = gEm > 1e-12 ? gEms / gEm : 0.0;
+            const double mo = cs * cs * gEm + inj * inj * esp + pw * pw * al * al * gEm;
             return mo - k * u * u * gEs;
         };
         if (ws <= 0 || ok (ws) >= 0) return 1.0;
@@ -176,7 +178,7 @@ struct Band
         gEms += (m * s - gEms) * g.kg;
         if (autoOn && gEm + gEs > 1e-9)
         {
-            const double target = guardTarget (g.thr);
+            const double target = guardTarget (g.thr, useH);
             aw += (target - aw) * (target < aw ? g.att : g.rel);
         }
         else
@@ -195,7 +197,12 @@ struct Band
         if (useH) sp = hs - al * hm;             // linear phase: exact 90-degree rotation -> symmetric image
         // up to 100 %: fold back the side removed by Width / Mono Guard.
         // above 100 %: extra mono reinforcement of the cancelling part, even at full width.
-        const double inj = (std::min (rs, 1.0) * std::max (0.0, 1 - we) + std::max (0.0, rs - 1.0)) * sp;
+        double inj = (std::min (rs, 1.0) * std::max (0.0, 1 - we) + std::max (0.0, rs - 1.0)) * sp;
+        // linear phase, Recover above 100 %: "power" logic as well. The correlated part of the removed side
+        // (panned sources) is also folded back, rotated by 90 degrees, so what is narrowed keeps its stereo
+        // weight. At 200 % the whole removed side is recovered. Not possible cleanly at zero latency (combing).
+        if (useH && rs > 1.0)
+            inj += (rs - 1.0) * std::max (0.0, 1 - we) * al * hm;
 
         dm = (cs - 1) * m + inj;
         ds = (we - 1) * s;

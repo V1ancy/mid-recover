@@ -32,7 +32,7 @@ MidRecoverView::MidRecoverView (MidRecoverProcessor& p)
     const char* knobTitle[4] = { "Width", "Recover", "Center", "Phantom" };
     const char* knobTip[4] = {
         "Largeur de la bande. Sous 100 %, le Side est réduit ; au-dessus, la bande est élargie.",
-        "Jusqu'à 100 % : replie dans le Mid le Side retiré par Width ou Guard. Au-delà (jusqu'à 200 %) : renforce en mono ce qui s'y annule, même à Width 100 %. Une source simplement pannée ne prend jamais de niveau.",
+        "Jusqu'à 100 % : replie dans le Mid le Side retiré par Width ou Guard, pour un mono exact. Au-delà (jusqu'à 200 %) : renforce en mono ce qui s'y annule, même à Width 100 %. En Linear phase, au-delà de 100 %, ce que tu rétrécis garde aussi son poids stéréo (logique puissance) : à 200 %, une source pannée ramenée au centre ne perd plus ses 3 dB.",
         "Gain du Mid de la bande, façon Waves Center : avance ou recule ce qui est commun aux deux canaux.",
         "Gain du centre fantôme : ne touche que ce qui arrive au même niveau et en phase des deux côtés (voix, kick, snare, basse). Actif en mode Linear phase. Mastering : 0,3 à 1,5 dB."
     };

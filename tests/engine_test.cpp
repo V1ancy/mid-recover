@@ -334,6 +334,38 @@ int main()
         check (maxJump < 0.012 && exact, "Mode switch during playback: click-free, then bit-identical with the new latency");
     }
 
+    // Recover "power" logic (linear phase, above 100 %): a narrowed panned source keeps its stereo weight, flat
+    {
+        auto panned = [&] (double recover, double f, double& stereoDb, double& monoDb)
+        {
+            Engine e; e.prepare (sr); Engine::Params p; p.mode = 1;
+            for (int b = 0; b < 3; ++b) { p.width[b] = 0; p.recover[b] = recover; }
+            e.setParams (p);
+            const size_t n8 = 3 * 48000;
+            std::vector<float> l (n8), r (n8, 0.0f);
+            for (size_t i = 0; i < n8; ++i) l[i] = 0.3f * (float) std::sin (2 * dmr::kPi * f * i / sr);   // hard-left tone
+            auto x = l; run (e, l, r);
+            double po = 0, pi = 0, pm = 0, pmi = 0;
+            for (size_t i = n8 / 2; i < n8; ++i)
+            {
+                po += (double) l[i] * l[i] + (double) r[i] * r[i]; pi += (double) x[i] * x[i];
+                const double m = 0.5 * (l[i] + r[i]); pm += m * m; pmi += 0.25 * x[i] * x[i];
+            }
+            stereoDb = 10 * std::log10 (po / pi); monoDb = 10 * std::log10 (pm / pmi);
+        };
+        double worst100 = 0, worst200 = 0;
+        for (double f : { 60.0, 300.0, 1500.0, 6000.0 })
+        {
+            double s1, m1, s2, m2;
+            panned (1.0, f, s1, m1); panned (2.0, f, s2, m2);
+            std::printf ("      hard-left %5.0f Hz, Width 0: Recover 100 %% stereo %+.2f dB mono %+.2f dB | 200 %% stereo %+.2f dB mono %+.2f dB\n", f, s1, m1, s2, m2);
+            worst100 = std::max (worst100, std::abs (m1));
+            worst200 = std::max (worst200, std::abs (s2));
+        }
+        check (worst100 < 0.3, "Recover 100 %: mono level of a panned source unchanged");
+        check (worst200 < 0.3, "Recover 200 % (linear phase, power): narrowed panned source keeps its stereo weight, flat across frequency");
+    }
+
     std::printf (fails ? "\n%d check(s) failed\n" : "\nall checks passed\n", fails);
     return fails ? 1 : 0;
 }

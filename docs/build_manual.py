@@ -53,7 +53,7 @@ S.append(Spacer(1, 70 * mm))
 S.append(Paragraph("DVIANCE", ParagraphStyle("c1", fontName="BodyB", fontSize=34, leading=40, textColor=INK)))
 S.append(Paragraph("MID RECOVER", ParagraphStyle("c2", fontName="BodyB", fontSize=34, leading=42, textColor=ACCENT)))
 S.append(Spacer(1, 8))
-S.append(Paragraph("Manuel d'utilisation — version 1.6", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
+S.append(Paragraph("Manuel d'utilisation — version 1.7", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
 S.append(Spacer(1, 18))
 S.append(Paragraph("Restauration du mid, compatibilité mono et phantom center, en trois bandes.<br/>"
                    "VST3 (Windows, macOS), AU (macOS) et JSFX (REAPER).",
@@ -133,6 +133,13 @@ P("Au-delà de 100 %, Recover renforce en mono ce qui s'y annule, même avec Wid
   "niveau stéréo d'origine, et jusqu'à +6 dB au-dessus si la bande est aussi rétrécie. En stéréo, on ajoute au centre "
   "une copie décorrélée de ce contenu : poussé fort, cela peut adoucir les transitoires ou donner un léger effet "
   "chorus. Montez progressivement en écoutant en Mono check, puis vérifiez en stéréo.")
+P("En Linear phase, la plage au-delà de 100 % ajoute aussi une logique de <b>puissance</b>. Jusqu'à 100 %, Recover "
+  "garde un mono exact : une source pannée que vous rétrécissez conserve son niveau en mono, mais perd environ 3 dB "
+  "en stéréo, puisqu'elle passe d'un côté au centre. Au-delà, la part pannée de ce que vous retirez est elle aussi "
+  "repliée au centre, avec une rotation exacte de 90° qui évite toute coloration. À 200 %, ce que vous rétrécissez "
+  "garde tout son poids stéréo ; en contrepartie, ces éléments pannés deviennent jusqu'à 3 dB plus forts en mono. "
+  "Cette logique n'agit que sur ce que Width ou Guard retirent, donc pas à Width 100 %. Elle n'existe pas en Zero "
+  "latency, où elle créerait du filtrage en peigne.")
 P("<b>Center</b> est le gain du Mid de la bande, de −12 à +12 dB. Il avance ou recule tout ce qui est commun aux deux "
   "canaux, à la manière d'un Waves Center. C'est un réglage large : il entraîne aussi la part centrale des éléments "
   "pannés et des réverbérations.")
@@ -322,7 +329,7 @@ P("<b>Quelle version ai-je ?</b> Le numéro est affiché à côté du nom du plu
   "chaque mise à jour, ce qui permet aussi à votre DAW de détecter la nouvelle version.")
 P("<b>Le plugin accepte-t-il le mono ?</b> Non, il est conçu pour une entrée et une sortie stéréo.")
 S.append(Spacer(1, 16))
-P("DVIANCE Mid Recover 1.6 — DVIANCE, Bruxelles.", small)
+P("DVIANCE Mid Recover 1.7 — DVIANCE, Bruxelles.", small)
 
 
 # ------------------------------------------------------------------ page decoration
