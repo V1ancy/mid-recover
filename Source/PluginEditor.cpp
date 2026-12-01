@@ -326,7 +326,7 @@ void MidRecoverView::resized()
     header.removeFromLeft (6);
     copyBtn.setBounds (header.removeFromLeft (64));
 
-    tipsArea = area.removeFromBottom (126).withTrimmedBottom (10);
+    tipsArea = area.removeFromBottom (138).withTrimmedBottom (10);
     area.removeFromBottom (8);
 
     analysisPanel = area.removeFromRight (250);
@@ -519,7 +519,7 @@ void MidRecoverView::drawTips (juce::Graphics& g, juce::Rectangle<int> r)
 {
     ui::drawDisplay (g, r.toFloat(), 4.0f);
     r = r.reduced (14, 9);
-    g.setFont (ui::font (12.5f, 1));
+    g.setFont (ui::font (13.0f, 2));
     const juce::Colour textCol = ui::dispInk, dim = ui::dispSub, amber (0xffeab56a), warn (0xffef6d5f);
 
     if (param ("tips") < 0.5f)
@@ -532,7 +532,7 @@ void MidRecoverView::drawTips (juce::Graphics& g, juce::Rectangle<int> r)
     auto line = [&] (const juce::String& s, juce::Colour c)
     {
         g.setColour (c);
-        g.drawText (s, r.removeFromTop (19), juce::Justification::centredLeft);
+        g.drawFittedText (s, r.removeFromTop (21), juce::Justification::centredLeft, 1, 0.9f);   // shrinks slightly rather than cutting
     };
 
     const bool single = param ("single") > 0.5f;

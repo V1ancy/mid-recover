@@ -10,7 +10,7 @@ class MidRecoverView : public juce::Component, private juce::Timer
 {
 public:
     explicit MidRecoverView (MidRecoverProcessor&);
-    static constexpr int baseW = 1290, baseH = 712;
+    static constexpr int baseW = 1290, baseH = 724;
     ~MidRecoverView() override;
 
     void paint (juce::Graphics&) override;

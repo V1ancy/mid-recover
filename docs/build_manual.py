@@ -89,7 +89,7 @@ P("Les versions VST3 et AU se compilent automatiquement à chaque modification d
 # ------------------------------------------------------------------ 3
 S.append(PageBreak())
 P("3. L'interface", h1)
-img = Image(os.path.join(os.path.dirname(os.path.abspath(__file__)), "MidRecover_interface.png"), width=170 * mm, height=170 * mm * 712 / 1290)
+img = Image(os.path.join(os.path.dirname(os.path.abspath(__file__)), "MidRecover_interface.png"), width=170 * mm, height=170 * mm * 724 / 1290)
 S.append(img)
 S.append(Paragraph("Exemple : Mono Guard actif sur le médium et l'aigu, Recover à 150 % sur le grave, Gain match actif. À droite : vectorscope, largeur par fréquence et historique de corrélation.", small))
 P("L'interface se lit de haut en bas. La <b>barre du haut</b> réunit les presets, le comparateur A/B, la case Single "

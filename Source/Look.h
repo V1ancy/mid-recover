@@ -41,6 +41,9 @@ private:
 // weight: 0 light, 1 regular, 2 medium, 3 semibold
 inline juce::Font font (float height, int weight = 1, float kerning = 0.0f)
 {
+    // small text is drawn a bit larger and never in the light/regular cut: thin strokes at small sizes look blurry
+    if (height < 11.0f) { height = juce::jmax (height + 0.5f, 10.0f); weight = juce::jmax (weight, 2); }
+    else if (height < 12.5f && weight < 2 && height > 0) weight = 2;
     auto& f = Fonts::get();
     auto t = weight == 0 ? f.light : weight == 1 ? f.regular : weight == 2 ? f.medium : f.semibold;
     return juce::Font (juce::FontOptions (t).withHeight (height).withKerningFactor (kerning));
@@ -248,8 +251,8 @@ public:
     // ---- tooltips
     juce::Rectangle<int> getTooltipBounds (const juce::String& text, juce::Point<int> pos, juce::Rectangle<int> parent) override
     {
-        auto layout = tooltipLayout (text, 360.0f);
-        const int w = (int) layout.getWidth() + 18, h = (int) layout.getHeight() + 12;
+        auto layout = tooltipLayout (text, 340.0f);
+        const int w = (int) std::ceil (layout.getWidth()) + 22, h = (int) std::ceil (layout.getHeight()) + 14;
         return juce::Rectangle<int> (pos.x > parent.getCentreX() ? pos.x - (w + 12) : pos.x + 24,
                                      pos.y > parent.getCentreY() ? pos.y - (h + 6) : pos.y + 6, w, h).constrainedWithin (parent);
     }
@@ -261,7 +264,8 @@ public:
         g.fillRoundedRectangle (r, 3.0f);
         g.setColour (findColour (juce::TooltipWindow::outlineColourId));
         g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, 1.0f);
-        tooltipLayout (text, (float) w - 18.0f).draw (g, r.reduced (9.0f, 6.0f));
+        // lay out with the same maximum width as getTooltipBounds, so the text wraps identically and is never cut
+        tooltipLayout (text, 340.0f).draw (g, r.reduced (11.0f, 7.0f));
     }
 
 private:
@@ -269,9 +273,10 @@ private:
     {
         juce::AttributedString s;
         s.setJustification (juce::Justification::topLeft);
-        s.append (text, ui::font (12.5f, 1), ui::ink);
+        s.append (text, ui::font (13.0f, 1), ui::ink);
+        s.setLineSpacing (2.0f);
         juce::TextLayout tl;
-        tl.createLayoutWithBalancedLineLengths (s, maxWidth);
+        tl.createLayout (s, maxWidth);
         return tl;
     }
 };
