@@ -1,4 +1,4 @@
-// DVIANCE Mid Recover - visual style: light warm-grey faceplate, anthracite knobs,
+// Mid Recover - visual style: light warm-grey faceplate, anthracite knobs,
 // recessed dark displays with cream / amber graphics, Inter typeface (SIL OFL 1.1).
 #pragma once
 

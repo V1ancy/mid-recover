@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DVIANCE_MidRecover VERSION 1.9.2)
+project(MidRecover VERSION 1.9.2)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -19,7 +19,7 @@ endif()
 
 juce_add_plugin(MidRecover
     COMPANY_NAME "DVIANCE"
-    PRODUCT_NAME "DVIANCE Mid Recover"
+    PRODUCT_NAME "Mid Recover"
     PLUGIN_MANUFACTURER_CODE Dvnc
     PLUGIN_CODE Dmrc
     FORMATS ${FORMATS}

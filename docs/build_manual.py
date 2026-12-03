@@ -76,12 +76,12 @@ P("Le plugin est pensé pour rester propre en mastering : tous les réglages au 
 
 # ------------------------------------------------------------------ 2
 P("2. Installation", h1)
-P("<b>Windows.</b> Copiez <i>DVIANCE Mid Recover.vst3</i> dans <i>C:\\Program Files\\Common Files\\VST3</i>, puis relancez "
+P("<b>Windows.</b> Copiez <i>Mid Recover.vst3</i> dans <i>C:\\Program Files\\Common Files\\VST3</i>, puis relancez "
   "le scan des plugins de votre DAW.")
 P("<b>macOS.</b> Copiez le fichier <i>.vst3</i> dans <i>~/Library/Audio/Plug-Ins/VST3</i> et, pour Logic ou les hôtes AU, le "
   "fichier <i>.component</i> dans <i>~/Library/Audio/Plug-Ins/Components</i>. Le plugin n'est pas signé : lancez une fois "
   "dans le Terminal <i>xattr -dr com.apple.quarantine</i> suivi du chemin du plugin, sinon macOS refusera de le charger.")
-P("<b>REAPER (JSFX).</b> Placez <i>DVIANCE_MidRecover.jsfx</i> dans le dossier Effects de REAPER (Options &gt; Show REAPER "
+P("<b>REAPER (JSFX).</b> Placez <i>MidRecover.jsfx</i> dans le dossier Effects de REAPER (Options &gt; Show REAPER "
   "resource path). Le JSFX peut aussi être chargé dans d'autres DAW via l'hôte gratuit YSFX.")
 P("Les versions VST3 et AU se compilent automatiquement à chaque modification du dépôt GitHub du projet, dans l'onglet "
   "Actions.", small)
@@ -343,7 +343,7 @@ P("<b>Quelle version ai-je ?</b> Le numéro est affiché à côté du nom du plu
   "chaque mise à jour, ce qui permet aussi à votre DAW de détecter la nouvelle version.")
 P("<b>Le plugin accepte-t-il le mono ?</b> Non, il est conçu pour une entrée et une sortie stéréo.")
 S.append(Spacer(1, 16))
-P("DVIANCE Mid Recover 1.9.2 — DVIANCE, Bruxelles.", small)
+P("Mid Recover 1.9.2 — DVIANCE, Bruxelles.", small)
 
 
 # ------------------------------------------------------------------ page decoration
@@ -360,7 +360,7 @@ def page(c, d):
     c.saveState()
     c.setFont("Body", 8.5)
     c.setFillColor(GREY)
-    c.drawString(20 * mm, 12 * mm, "DVIANCE Mid Recover — Manuel")
+    c.drawString(20 * mm, 12 * mm, "Mid Recover — Manuel")
     c.drawRightString(A4[0] - 20 * mm, 12 * mm, str(d.page))
     c.setStrokeColor(colors.HexColor("#d5d7d5"))
     c.setLineWidth(0.5)
@@ -368,9 +368,9 @@ def page(c, d):
     c.restoreState()
 
 
-doc = BaseDocTemplate(os.path.join(os.path.dirname(os.path.abspath(__file__)), "DVIANCE_MidRecover_Manuel.pdf"), pagesize=A4,
+doc = BaseDocTemplate(os.path.join(os.path.dirname(os.path.abspath(__file__)), "MidRecover_Manuel.pdf"), pagesize=A4,
                       leftMargin=20 * mm, rightMargin=20 * mm, topMargin=20 * mm, bottomMargin=22 * mm,
-                      title="DVIANCE Mid Recover — Manuel", author="DVIANCE")
+                      title="Mid Recover — Manuel", author="DVIANCE")
 fr = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="f")
 doc.addPageTemplates([PageTemplate(id="cover", frames=[fr], onPage=cover),
                       PageTemplate(id="main", frames=[fr], onPage=page)])

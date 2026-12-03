@@ -34,17 +34,17 @@ jobs:
       - name: Sign (ad-hoc, macOS)
         if: runner.os == 'macOS'
         run: |
-          codesign --force --deep -s - "build/MidRecover_artefacts/Release/VST3/DVIANCE Mid Recover.vst3"
-          codesign --force --deep -s - "build/MidRecover_artefacts/Release/AU/DVIANCE Mid Recover.component"
+          codesign --force --deep -s - "build/MidRecover_artefacts/Release/VST3/Mid Recover.vst3"
+          codesign --force --deep -s - "build/MidRecover_artefacts/Release/AU/Mid Recover.component"
 
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: DVIANCE-MidRecover-${{ runner.os }}
+          name: MidRecover-${{ runner.os }}
           path: |
             build/MidRecover_artefacts/Release/VST3
             build/MidRecover_artefacts/Release/AU
-            docs/DVIANCE_MidRecover_Manuel.pdf
+            docs/MidRecover_Manuel.pdf
           if-no-files-found: error
 
       - name: Validate VST3 with pluginval (Windows)
@@ -53,7 +53,7 @@ jobs:
         run: |
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
           Expand-Archive pluginval.zip -DestinationPath pluginval
-          $plugin = (Resolve-Path "build/MidRecover_artefacts/Release/VST3/DVIANCE Mid Recover.vst3").Path
+          $plugin = (Resolve-Path "build/MidRecover_artefacts/Release/VST3/Mid Recover.vst3").Path
           # pluginval is a GUI-subsystem app on Windows: wait for it explicitly, otherwise PowerShell does not
           $p = Start-Process -FilePath "pluginval\pluginval.exe" -ArgumentList "--strictness-level 10 --validate `"$plugin`"" -NoNewWindow -Wait -PassThru
           Write-Host "pluginval exit code: $($p.ExitCode)"
@@ -64,8 +64,8 @@ jobs:
         run: |
           curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
           unzip -q pluginval.zip
-          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate "build/MidRecover_artefacts/Release/VST3/DVIANCE Mid Recover.vst3"
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate "build/MidRecover_artefacts/Release/VST3/Mid Recover.vst3"
           mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R "build/MidRecover_artefacts/Release/AU/DVIANCE Mid Recover.component" ~/Library/Audio/Plug-Ins/Components/
+          cp -R "build/MidRecover_artefacts/Release/AU/Mid Recover.component" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
           auval -v aufx Dmrc Dvnc

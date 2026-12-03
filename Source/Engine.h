@@ -1,4 +1,4 @@
-// DVIANCE Mid Recover - DSP engine (no framework dependency)
+// Mid Recover - DSP engine (no framework dependency)
 //
 // Architecture "null at neutral": the dry L/R signal is never filtered.
 // Every processing stage only ADDS a correction (gain - 1) * component,
