@@ -114,7 +114,7 @@ struct Globals { double ksm, kenv, att, rel, thr, kg; };   // kg: Mono Guard mea
 struct Band
 {
     double em = 0, es = 0, ems = 0, om = 0, os = 0;
-    double aw = 1, ws = 1, rs = 1, cs = 1, ci = 1, co = 1;
+    double aw = 1, ws = 1, rs = 1, ci = 1, co = 1;
     double dm = 0, ds = 0, dl = 0;
     double gEm = 0, gEs = 0, gEms = 0;   // Mono Guard measurement (window follows the Reaction setting)
     Allpass2 ap[4];
@@ -128,7 +128,7 @@ struct Band
     void reset()
     {
         em = es = ems = om = os = 0;
-        aw = ws = rs = cs = 1; ci = co = 1; dm = ds = dl = 0;
+        aw = ws = rs = 1; ci = co = 1; dm = ds = dl = 0;
         gEm = gEs = gEms = 0;
         for (auto& a : ap) a.reset();
     }
@@ -150,7 +150,7 @@ struct Band
             const double inj = rc * (1 - std::min (u, 1.0)) + ex;
             const double pw = power ? ex * (1 - std::min (u, 1.0)) : 0.0;           // power part: correlated side folded back
             const double al = gEm > 1e-12 ? gEms / gEm : 0.0;
-            const double mo = cs * cs * gEm + inj * inj * esp + pw * pw * al * al * gEm;
+            const double mo = gEm + inj * inj * esp + pw * pw * al * al * gEm;
             return mo - k * u * u * gEs;
         };
         if (ws <= 0 || ok (ws) >= 0) return 1.0;
@@ -161,10 +161,10 @@ struct Band
     }
 
     // hm / hs: 90-degree rotated mid / side of the band (Linear phase only, useH = true)
-    void run (double m, double s, double wt, double rt, double ct, bool autoOn, const Globals& g,
+    void run (double m, double s, double wt, double rt, bool autoOn, const Globals& g,
               double hm = 0, double hs = 0, bool useH = false)
     {
-        smooth (ws, wt, g.ksm); smooth (rs, rt, g.ksm); smooth (cs, ct, g.ksm);
+        smooth (ws, wt, g.ksm); smooth (rs, rt, g.ksm);
 
         em  += (m * m - em) * g.kenv;
         es  += (s * s - es) * g.kenv;
@@ -204,7 +204,7 @@ struct Band
         if (useH && rs > 1.0)
             inj += (rs - 1.0) * std::max (0.0, 1 - we) * al * hm;
 
-        dm = (cs - 1) * m + inj;
+        dm = inj;
         ds = (we - 1) * s;
         dl = inj;
 
@@ -222,17 +222,21 @@ public:
     struct Params
     {
         double f1 = 180, f2 = 2500;
-        double width[3] { 1, 1, 1 }, recover[3] { 1, 1, 1 }, centerDb[3] {}, phantomDb[3] {};
+        double width[3] { 1, 1, 1 }, recover[3] { 1, 1, 1 }, phantomDb[3] {};
         bool autoOn[3] {};
-        double thr = 0.0, speedMs = 80, outDb = 0, focus = 4, transient = 0;   // transient protect 0..1
+        double thr = 0.0, outDb = 0;
         int monitor = 0;   // 0 stereo, 1 mono check, 2 recovered only, 3 phantom centre only
         int mode = 0;      // 0 zero latency, 1 linear phase
         bool gainMatch = false;
         bool singleBand = false;   // full spectrum: only the middle band's controls are used
-        double mix = 1.0;          // 0..1: scales every correction (clean parallel processing)
         bool bypass = false;       // latency-compensated, click-free bypass
         int solo = 0;              // 0 off, 1 low, 2 mid, 3 high
     };
+
+    // fixed voicing (former user controls, frozen at the values that work in mastering)
+    static constexpr double kGuardMs = 300.0;    // Mono Guard: slow, invisible correction that follows the song
+    static constexpr double kFocus = 4.0;        // phantom centre selectivity
+    static constexpr double kTransient = 0.6;    // phantom centre transient protect (0..1)
 
     std::atomic<float> meterIn[3], meterOut[3], meterAuto[3], meterGainMatchDb, meterCorr;
 
@@ -265,6 +269,8 @@ public:
         xfLen = 2 * B;
 
         fftN.init (N); fftS.init (Ns);
+        kh1.assign ((size_t) L, 0.0); kh2.assign ((size_t) L, 0.0); tmpK.assign ((size_t) N, 0.0);
+        designHilbert();
         for (auto& set : ola) { for (auto& k : set.K) k.assign ((size_t) N, 0.0); for (auto& a : set.A) a.assign ((size_t) N, 0.0); }
         W.assign ((size_t) N, 0.0); T.assign ((size_t) N, 0.0);
         inM.assign ((size_t) B, 0.0); inS.assign ((size_t) B, 0.0);
@@ -285,11 +291,15 @@ public:
         kgs  = 1 - std::exp (-1 / (0.3 * sr));   // gain match: gain glide
         gmIn = gmOut = 0; gm = 1;
         kfade = 1 - std::exp (-1 / (0.02 * sr));
-        act = P.bypass ? 0.0 : 1.0; mixS = P.mix;
+        act = P.bypass ? 0.0 : 1.0;
         cLL = cRR = cLR = 0; sw = 0;
         ksm  = 1 - std::exp (-1 / (0.02 * sr));
         kenv = 1 - std::exp (-1 / (0.05 * sr));
         modeStep = 1.0 / (0.01 * sr);            // 10 ms fades when the mode changes
+        katt = 1 - std::exp (-1 / (kGuardMs * 0.001 * sr));   // Mono Guard: narrows in ~300 ms
+        krel = 1 - std::exp (-1 / (kGuardMs * 0.004 * sr));   // ...and lets go in ~1.2 s
+        kgw  = 1 - std::exp (-1 / (kGuardMs * 0.0015 * sr));  // measurement window ~450 ms
+        g.ksm = ksm; g.kenv = kenv; g.att = katt; g.rel = krel; g.kg = kgw;
 
         for (auto& b : band) b.reset();
         xM.reset(); xS.reset();
@@ -311,22 +321,19 @@ public:
         {
             gw[b] = p.width[b];
             gr[b] = p.recover[b];
-            gc[b] = std::pow (10.0, p.centerDb[b] / 20.0);
             gp[b] = std::pow (10.0, p.phantomDb[b] / 20.0) - 1.0;   // exactly 0 at 0 dB
-            if (p.singleBand && b != 1) { gw[b] = 1; gr[b] = 1; gc[b] = 1; gp[b] = 0; }
+            if (p.singleBand && b != 1) { gw[b] = 1; gr[b] = 1; gp[b] = 0; }
         }
         g.ksm = ksm; g.kenv = kenv; g.thr = p.thr;
-        g.att = 1 - std::exp (-1 / (p.speedMs * 0.001 * sr));
-        g.rel = 1 - std::exp (-1 / (p.speedMs * 0.004 * sr));
-        g.kg  = 1 - std::exp (-1 / (p.speedMs * 0.0015 * sr));   // Lente 450 ms, Moyenne 120 ms, Rapide 30 ms
+        g.att = katt; g.rel = krel; g.kg = kgw;
         og = std::pow (10.0, p.outDb / 20.0);
 
         neutral = true;
         for (int b = 0; b < 3; ++b)
             if ((! p.singleBand || b == 1)
-                && (p.width[b] != 1.0 || p.recover[b] > 1.0 || p.centerDb[b] != 0.0 || p.phantomDb[b] != 0.0 || p.autoOn[b]))
+                && (p.width[b] != 1.0 || p.recover[b] > 1.0 || p.phantomDb[b] != 0.0 || p.autoOn[b]))
                 neutral = false;
-        if (p.mix == 0.0 || p.bypass) neutral = true;   // nothing is added: gain match stays at unity
+        if (p.bypass) neutral = true;   // nothing is added: gain match stays at unity
     }
 
     int latency() const { return activeMode == 1 ? D : 0; }
@@ -393,18 +400,17 @@ public:
                 lm = ls = hm = hs = 0;
             }
 
-            band[0].run (lm, ls, gw[0], gr[0], gc[0], P.autoOn[0] && ! P.singleBand, g, rl[0], rl[1], linear);
-            band[1].run (mm, ms, gw[1], gr[1], gc[1], P.autoOn[1], g, rm[0], rm[1], linear);
-            band[2].run (hm, hs, gw[2], gr[2], gc[2], P.autoOn[2] && ! P.singleBand, g, rh[0], rh[1], linear);
+            band[0].run (lm, ls, gw[0], gr[0], P.autoOn[0] && ! P.singleBand, g, rl[0], rl[1], linear);
+            band[1].run (mm, ms, gw[1], gr[1], P.autoOn[1], g, rm[0], rm[1], linear);
+            band[2].run (hm, hs, gw[2], gr[2], P.autoOn[2] && ! P.singleBand, g, rh[0], rh[1], linear);
 
             const double dM = band[0].dm + band[1].dm + band[2].dm;
             const double dS = band[0].ds + band[1].ds + band[2].ds;
 
-            // bypass (click-free fade) and mix: both simply scale the corrections
+            // bypass (click-free fade) simply scales the corrections
             const double tAct = P.bypass ? 0.0 : 1.0;
             act += (tAct - act) * kfade;  if (std::abs (tAct - act) < 1e-6) act = tAct;
-            mixS += (P.mix - mixS) * kfade; if (std::abs (P.mix - mixS) < 1e-6) mixS = P.mix;
-            const double amt = act * mixS;
+            const double amt = act;
 
             double oL = dryL + amt * (dM + dS + pcd);
             double oR = dryR + amt * (dM - dS + pcd);
@@ -451,11 +457,21 @@ public:
             scopeL[sw] = (float) oL; scopeR[sw] = (float) oR; sw = (sw + 1) & (scopeSize - 1);
 
             if (mon == 1) { oL = (oL + oR) * 0.5; oR = oL; }
-            else if (mon == 2) { oL = (band[0].dl + band[1].dl + band[2].dl) * mixS * og * modeGain; oR = oL; }
+            else if (mon == 2) { oL = (band[0].dl + band[1].dl + band[2].dl) * og * modeGain; oR = oL; }
             else if (mon == 3) { oL = pcd * og * modeGain; oR = oL; }
 
             left[t] = (float) oL; right[t] = (float) oR;
         }
+        // safety: a NaN / inf reaching the input (broken upstream plugin) would poison the filter
+        // states forever. Detect it once per block, silence the block and restart clean.
+        if (! std::isfinite (cLL + cRR + cLR + gmOut + band[0].es + band[1].es + band[2].es
+                             + band[0].em + band[1].em + band[2].em + xM.l.z1 + xS.l.z1 + xM.h.z1 + xS.h.z1))
+        {
+            std::fill (left, left + numSamples, 0.0f);
+            std::fill (right, right + numSamples, 0.0f);
+            recoverFromNaN();
+        }
+
         scopeWrite.store (sw);
         meterCorr = (float) (cLR / std::sqrt (cLL * cRR + 1e-20));
 
@@ -474,6 +490,16 @@ private:
         std::vector<cd> K[6], A[6];   // 0-2: bands (delayed by ch), 3-5: bands rotated by 90 degrees
         double f1 = -1, f2 = -1;
     };
+
+    void recoverFromNaN()
+    {
+        for (auto& b : band) b.reset();
+        xM.reset(); xS.reset();
+        cLL = cRR = cLR = 0; gmIn = gmOut = 0; gm = 1;
+        std::fill (scopeL, scopeL + scopeSize, 0.0f); std::fill (scopeR, scopeR + scopeSize, 0.0f);
+        if (activeMode == 1) enterMode (1);   // clears the FIR / STFT buffers
+        else { std::fill (acc.begin(), acc.end(), 0.0); }
+    }
 
     void enterMode (int mode)
     {
@@ -508,31 +534,23 @@ private:
             return 0.35875 - 0.48829 * std::cos (2 * kPi * i / (len - 1))
                  + 0.14128 * std::cos (4 * kPi * i / (len - 1)) - 0.01168 * std::cos (6 * kPi * i / (len - 1));
         };
-        std::vector<double> h1 ((size_t) L), h2 ((size_t) L);
+        // no allocation here: this runs on the audio thread (mode switch, crossover moves)
         double s1 = 0, s2 = 0;
         for (int i = 0; i < L; ++i)
         {
             const double x = i - c, w = bh (i, L);
-            h1[(size_t) i] = w * (x == 0 ? 2 * fc1 : std::sin (2 * kPi * fc1 * x) / (kPi * x));
-            h2[(size_t) i] = w * (x == 0 ? 2 * fc2 : std::sin (2 * kPi * fc2 * x) / (kPi * x));
-            s1 += h1[(size_t) i]; s2 += h2[(size_t) i];
+            kh1[(size_t) i] = w * (x == 0 ? 2 * fc1 : std::sin (2 * kPi * fc1 * x) / (kPi * x));
+            kh2[(size_t) i] = w * (x == 0 ? 2 * fc2 : std::sin (2 * kPi * fc2 * x) / (kPi * x));
+            s1 += kh1[(size_t) i]; s2 += kh2[(size_t) i];
         }
-        std::vector<cd> hil ((size_t) N, 0.0);
-        for (int i = 0; i < Lh; ++i)
-        {
-            const int x = i - ch;
-            const double hann = 0.5 - 0.5 * std::cos (2 * kPi * i / (Lh - 1));   // Hann: best low-frequency reach
-            hil[(size_t) i] = (x % 2 != 0) ? hann * 2.0 / (kPi * x) : 0.0;
-        }
-        fftN.run (hil.data(), false);
-
+        const auto& hil = hilSpec;
+        auto& tmp = tmpK;
         const double sc = 1.0 / N;   // folds the ifft normalisation into the kernels
-        std::vector<cd> tmp ((size_t) N);
         for (int b = 0; b < 3; ++b)
         {
             auto band = [&] (int i)
             {
-                const double a = h1[(size_t) i] / s1, bb = h2[(size_t) i] / s2;
+                const double a = kh1[(size_t) i] / s1, bb = kh2[(size_t) i] / s2;
                 return b == 0 ? a : b == 1 ? bb - a : (i == c ? 1.0 : 0.0) - bb;
             };
             auto& kp = set.K[b];
@@ -546,6 +564,19 @@ private:
             for (int i = 0; i < N; ++i) set.K[3 + b][(size_t) i] = tmp[(size_t) i] * hil[(size_t) i];
         }
         set.f1 = P.f1; set.f2 = ff2;
+    }
+
+    // spectrum of the Hilbert FIR (independent of the crossovers: computed once per sample rate)
+    void designHilbert()
+    {
+        hilSpec.assign ((size_t) N, 0.0);
+        for (int i = 0; i < Lh; ++i)
+        {
+            const int x = i - ch;
+            const double hann = 0.5 - 0.5 * std::cos (2 * kPi * i / (Lh - 1));   // Hann: best low-frequency reach
+            hilSpec[(size_t) i] = (x % 2 != 0) ? hann * 2.0 / (kPi * x) : 0.0;
+        }
+        fftN.run (hilSpec.data(), false);
     }
 
     // phantom centre never acts on the low end: steep high-pass weight (8th order) at the Low/Mid
@@ -609,7 +640,7 @@ private:
             pRR[(size_t) k] = pRR[(size_t) k] * psa + (1 - psa) * std::norm (xr);
             pLR[(size_t) k] = pLR[(size_t) k] * psa + (1 - psa) * std::real (xl * std::conj (xr)); // same level AND phase
             const double psi = std::clamp (2 * pLR[(size_t) k] / (pLL[(size_t) k] + pRR[(size_t) k] + 1e-24), 0.0, 1.0);
-            mask[(size_t) k] = std::pow (psi, P.focus);
+            mask[(size_t) k] = std::pow (psi, kFocus);
             midSpec[(size_t) k] = (xl + xr) * 0.5;
         }
 
@@ -626,7 +657,7 @@ private:
         {
             const int a = std::max (0, k - 4), b = std::min (h2, k + 4) + 1;
             const double r = (csInst[(size_t) b] - csInst[(size_t) a]) / (csAvg[(size_t) b] - csAvg[(size_t) a] + 1e-24);
-            tw[(size_t) k] = (P.transient > 0 && r > 1.25) ? std::pow (1.25 / r, 0.75 * P.transient) : 1.0;
+            tw[(size_t) k] = r > 1.25 ? std::pow (1.25 / r, 0.75 * kTransient) : 1.0;
             pMM[(size_t) k] = pMM[(size_t) k] * pta + (1 - pta) * instMM[(size_t) k];
         }
 
@@ -660,17 +691,17 @@ private:
     bool wSingle = false;
     double ff2 = 2500, ksm = 0, kenv = 0, psc = 0, psa = 0, og = 1;
     double kgm = 0, kgs = 0, gmIn = 0, gmOut = 0, gm = 1, pta = 0;
-    double kfade = 0, act = 1, mixS = 1, cLL = 0, cRR = 0, cLR = 0;
+    double kfade = 0, act = 1, cLL = 0, cRR = 0, cLR = 0, katt = 0, krel = 0, kgw = 0;
     int sw = 0;
     bool neutral = true;
-    double gw[3] { 1, 1, 1 }, gr[3] { 1, 1, 1 }, gc[3] { 1, 1, 1 }, gp[3] {};
+    double gw[3] { 1, 1, 1 }, gr[3] { 1, 1, 1 }, gp[3] {};
     Params P;
     Globals g {};
     FFT fftN, fftS;
     ComplementaryXO xM, xS;
     Band band[3];
     KernelSet ola[2];
-    std::vector<cd> W, T, Zs, midSpec;
-    std::vector<double> inM, inS, dlyL, dlyR, stL, stR, acc, pLL, pRR, pLR, mask, wLo, wMi, wHi, win, pMM, instMM, tw, csInst, csAvg;
+    std::vector<cd> W, T, Zs, midSpec, hilSpec, tmpK;
+    std::vector<double> kh1, kh2, inM, inS, dlyL, dlyR, stL, stR, acc, pLL, pRR, pLR, mask, wLo, wMi, wHi, win, pMM, instMM, tw, csInst, csAvg;
 };
 } // namespace dmr

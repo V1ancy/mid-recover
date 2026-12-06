@@ -81,7 +81,7 @@ int main()
         const int D = e.latency();
         const double g = rms (l, n / 2, n) / rms (x, n / 2 - (size_t) D, n - (size_t) D);
         std::printf ("      phantom +6 dB on centre source: %+.2f dB\n", 20 * std::log10 (g));
-        check (std::abs (20 * std::log10 (g) - 6) < 0.1, "Phantom centre: centre source follows the gain");
+        check (std::abs (20 * std::log10 (g) - 6) < 0.3, "Phantom centre: centre source follows the gain (transient protect on)");
 
         Engine e2; e2.prepare (sr); e2.setParams (p);
         for (size_t i = 0; i < n; ++i) { l[i] = nd (rng); r[i] = 0; }
@@ -105,10 +105,10 @@ int main()
         check (ratio > 0.9 && ratio < 1.1, "Recover > 100 %: mono reinforcement at full width");
     }
 
-    // Gain match: Center +6 dB on a centre-heavy mix keeps the overall level
+    // Gain match: Width 160 % + Recover 200 % (much louder) keeps the overall level
     {
         Engine e; e.prepare (sr); Engine::Params p; p.gainMatch = true;
-        for (int b = 0; b < 3; ++b) p.centerDb[b] = 6;
+        for (int b = 0; b < 3; ++b) { p.width[b] = 1.6; p.recover[b] = 2; }
         e.setParams (p);
         const size_t n2 = 12 * 48000;
         std::vector<float> l (n2), r (n2);
@@ -117,7 +117,7 @@ int main()
         double pi = 0, po = 0;
         for (size_t i = n2 - 48000 * 3; i < n2; ++i) { pi += x[i] * x[i] + y[i] * y[i]; po += l[i] * l[i] + r[i] * r[i]; }
         const double d = 10 * std::log10 (po / pi);
-        std::printf ("      Gain match with Center +6 dB: level change %+.2f dB\n", d);
+        std::printf ("      Gain match with Width 160 %% / Recover 200 %%: level change %+.2f dB\n", d);
         check (std::abs (d) < 0.3, "Gain match: overall level preserved");
 
         // back to neutral with gain match on -> exactly transparent again
@@ -130,11 +130,11 @@ int main()
         check (exact, "Gain match on, controls back to neutral: bit-identical again");
     }
 
-    // Transient protect: centre attacks over a partly-centred bed must not be exaggerated
+    // Transient protect (fixed at 60 %): centre attacks over a partly-centred bed must not be exaggerated
     {
-        auto crestChange = [&] (double protect)
+        auto crestChange = [&]
         {
-            Engine e; e.prepare (sr); Engine::Params p; p.mode = 1; p.transient = protect;
+            Engine e; e.prepare (sr); Engine::Params p; p.mode = 1;
             for (int b = 0; b < 3; ++b) p.phantomDb[b] = 6;
             e.setParams (p);
             const size_t n3 = 8 * 48000;
@@ -158,19 +158,19 @@ int main()
                 else if ((i - D) % 12000 > 3000) { si += mi * mi; so += mo * mo; }
             }
             const double attack = 10 * std::log10 (bo / bi), body = 10 * std::log10 (so / si);
-            std::printf ("      protect %3.0f %%: attacks %+.2f dB, sustained %+.2f dB -> attack emphasis %+.2f dB\n",
-                         protect * 100, attack, body, attack - body);
+            std::printf ("      phantom +6 dB: attacks %+.2f dB, sustained %+.2f dB -> attack emphasis %+.2f dB\n",
+                         attack, body, attack - body);
             return attack - body;
         };
-        const double e0 = crestChange (0.0), e1 = crestChange (1.0);
-        check (e1 < 0.25 * e0 && e1 < 0.4, "Transient protect: attacks follow the sustained boost");
+        const double e1 = crestChange();
+        check (e1 < 0.8, "Transient protect: attacks follow the sustained boost");
     }
 
     // Single band: transparent at neutral (both modes), full-spectrum recovery
     for (int mode = 0; mode < 2; ++mode)
     {
         Engine e; e.prepare (sr); Engine::Params p; p.mode = mode; p.singleBand = true;
-        p.width[0] = 0.2; p.centerDb[2] = 6;   // low/high settings must be ignored in single band
+        p.width[0] = 0.2; p.recover[2] = 1.8; p.phantomDb[2] = 3;   // low/high settings must be ignored in single band
         e.setParams (p);
         auto l = L0, r = R0; run (e, l, r);
         const int D = e.latency(); bool exact = true;
@@ -189,36 +189,35 @@ int main()
         check (ratio > 0.9 && ratio < 1.1, "Single band: anti-phase content recovered in mono");
     }
 
-    // Mix 0 % and Bypass: bit-identical even with heavy settings; Mix 50 %: half the correction
+    // Bypass: bit-identical even with heavy settings
     for (int mode = 0; mode < 2; ++mode)
     {
-        auto heavy = [&] (Engine::Params& p) { p.mode = mode; p.gainMatch = true; p.outDb = 3;
-            for (int b = 0; b < 3; ++b) { p.width[b] = 0.3; p.recover[b] = 1.5; p.centerDb[b] = 4; p.phantomDb[b] = 2; p.autoOn[b] = true; } };
-        for (int which = 0; which < 2; ++which)
-        {
-            Engine e; e.prepare (sr); Engine::Params p; heavy (p);
-            if (which == 0) { p.mix = 0; p.outDb = 0; } else p.bypass = true;   // Output gain still applies at Mix 0 %
-            e.setParams (p);
-            auto l = L0, r = R0; run (e, l, r);
-            const int D = e.latency(); bool exact = true;
-            for (size_t i = (size_t) D + 48000; i < n; ++i)   // after the 20 ms click-free fade from load
-                if (l[i] != L0[i - (size_t) D] || r[i] != R0[i - (size_t) D]) { exact = false; break; }
-            check (exact, which == 0 ? (mode ? "Mix 0 %, Linear phase: bit-identical with heavy settings" : "Mix 0 %, Zero latency: bit-identical with heavy settings")
-                                     : (mode ? "Bypass, Linear phase: bit-identical (latency-compensated)" : "Bypass, Zero latency: bit-identical"));
-        }
+        Engine e; e.prepare (sr); Engine::Params p; p.mode = mode; p.gainMatch = true; p.outDb = 3; p.bypass = true;
+        for (int b = 0; b < 3; ++b) { p.width[b] = 0.3; p.recover[b] = 1.5; p.phantomDb[b] = 2; p.autoOn[b] = true; }
+        e.setParams (p);
+        auto l = L0, r = R0; run (e, l, r);
+        const int D = e.latency(); bool exact = true;
+        for (size_t i = (size_t) D + 48000; i < n; ++i)   // after the 20 ms click-free fade from load
+            if (l[i] != L0[i - (size_t) D] || r[i] != R0[i - (size_t) D]) { exact = false; break; }
+        check (exact, mode ? "Bypass, Linear phase: bit-identical (latency-compensated)" : "Bypass, Zero latency: bit-identical");
     }
+
+    // NaN safety: a NaN burst in the input must not latch the plugin into silence or noise
+    for (int mode = 0; mode < 2; ++mode)
     {
-        Engine::Params p; p.centerDb[0] = p.centerDb[1] = p.centerDb[2] = 20 * std::log10 (2.0);   // mid x2
-        Engine e1; e1.prepare (sr); e1.setParams (p);
-        p.mix = 0.5; Engine e2; e2.prepare (sr); e2.setParams (p);
-        auto l1 = L0, r1 = R0, l2 = L0, r2 = R0; run (e1, l1, r1); run (e2, l2, r2);
-        double err = 0;
-        for (size_t i = n / 2; i < n; ++i) err = std::max (err, std::abs ((double) l2[i] - L0[i] - 0.5 * ((double) l1[i] - L0[i])));
-        check (err < 1e-5, "Mix 50 %: exactly half of the correction is added");
+        Engine e; e.prepare (sr); Engine::Params p; p.mode = mode; p.width[1] = 0.5; p.autoOn[2] = true; p.phantomDb[1] = 1;
+        e.setParams (p);
+        std::vector<float> l (n), r (n);
+        for (size_t i = 0; i < n; ++i) { l[i] = nd (rng); r[i] = nd (rng); }
+        l[1000] = std::numeric_limits<float>::quiet_NaN(); r[5000] = std::numeric_limits<float>::infinity();
+        for (size_t i = 0; i < n; i += 512) e.process (l.data() + i, r.data() + i, (int) std::min<size_t> (512, n - i));
+        bool finite = true; double tail = 0;
+        for (size_t i = n / 2; i < n; ++i) { if (! std::isfinite (l[i]) || ! std::isfinite (r[i])) finite = false; tail += (double) l[i] * l[i]; }
+        check (finite && tail > 1.0, mode ? "NaN in the input, Linear phase: recovers and keeps playing" : "NaN in the input, Zero latency: recovers and keeps playing");
     }
     // Solo: the three soloed bands add up to the full output (no phantom)
     {
-        Engine::Params p; p.width[0] = 0.5; p.centerDb[1] = 3; p.recover[2] = 1.6;
+        Engine::Params p; p.width[0] = 0.5; p.width[1] = 1.4; p.recover[2] = 1.6;
         std::vector<float> sumL (n, 0.0f), sumR (n, 0.0f);
         for (int s = 1; s <= 3; ++s)
         {
@@ -237,7 +236,7 @@ int main()
     {
         auto runGuard = [&] (float cw, float aw, float sign, double& corrOut, double& meanRed, double& swing)
         {
-            Engine e; e.prepare (sr); Engine::Params p; p.singleBand = true; p.autoOn[1] = true; p.thr = 0.0; p.speedMs = 300;
+            Engine e; e.prepare (sr); Engine::Params p; p.singleBand = true; p.autoOn[1] = true; p.thr = 0.0;
             e.setParams (p);
             const size_t n4 = 10 * 48000;
             std::mt19937 rg (11); std::normal_distribution<float> g1 (0, 0.2f);

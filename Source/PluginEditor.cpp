@@ -14,7 +14,6 @@ const juce::Colour bg = ui::face, textCol = ui::ink, dim = ui::sub, warn = ui::w
 constexpr int W = MidRecoverView::baseW, H = MidRecoverView::baseH;
 const float tolValue[3] = { 0.3f, 0.0f, -0.3f };
 const char* tolName[3] = { "Strict", "Équilibré", "Large" };
-const char* reacName[3] = { "Lente", "Moyenne", "Rapide" };
 
 juce::String hzText (float f) { return f >= 1000.0f ? juce::String (f / 1000.0f, 1).replaceCharacter ('.', ',') + " kHz" : juce::String (juce::roundToInt (f)) + " Hz"; }
 }
@@ -25,19 +24,18 @@ MidRecoverView::MidRecoverView (MidRecoverProcessor& p)
     setLookAndFeel (&lnf);
     for (int i = 0; i < 4096; ++i) fftWin[(size_t) i] = 0.5f - 0.5f * std::cos (2.0f * juce::MathConstants<float>::pi * (float) i / 4096.0f);
 
-    const char* knobId[4] = { "width", "recover", "center", "phantom" };
-    const char* knobTitle[4] = { "Width", "Recover", "Center", "Phantom" };
-    const char* knobTip[4] = {
-        "Largeur de la bande. Sous 100 %, le Side est réduit ; au-dessus, la bande est élargie.",
+    const char* knobId[3] = { "width", "recover", "phantom" };
+    const char* knobTitle[3] = { "Width", "Recover", "Phantom" };
+    const char* knobTip[3] = {
+        "Largeur de la bande. Sous 100 %, le Side est réduit ; au-dessus (jusqu'à 200 %), la bande est élargie. Pour élargir sans perdre en mono, monte aussi Recover au-delà de 100 % ou coche Guard.",
         "Jusqu'à 100 % : replie dans le Mid le Side retiré par Width ou Guard, pour un mono exact. Au-delà (jusqu'à 200 %) : renforce en mono ce qui s'y annule, même à Width 100 %. En Linear phase, au-delà de 100 %, ce que tu rétrécis garde aussi son poids stéréo (logique puissance) : à 200 %, une source pannée ramenée au centre ne perd plus ses 3 dB.",
-        "Gain du Mid de la bande, façon Waves Center : avance ou recule ce qui est commun aux deux canaux.",
         "Gain du centre fantôme : ne touche que ce qui arrive au même niveau et en phase des deux côtés (voix, snare, attaques). Le grave sous la coupure Low/Mid est exclu. Actif en mode Linear phase. Mastering : 0,3 à 1,5 dB."
     };
 
     for (int b = 0; b < 3; ++b)
     {
-        for (int k = 0; k < 4; ++k)
-            if (b > 0 || k != 3)   // no phantom centre on the low band
+        for (int k = 0; k < 3; ++k)
+            if (b > 0 || k != 2)   // no phantom centre on the low band
                 setupKnob (bandKnobs[b][k], juce::String (knobId[k]) + "_" + bandId[b], knobTitle[k], fr (knobTip[k]));
 
         autoBtn[b].setButtonText ("Guard");
@@ -48,29 +46,18 @@ MidRecoverView::MidRecoverView (MidRecoverProcessor& p)
 
     setupKnob (globalKnobs[0], "f1", "Low/Mid", fr ("Fréquence de séparation grave / médium."));
     setupKnob (globalKnobs[1], "f2", "Mid/High", fr ("Fréquence de séparation médium / aigu."));
-    setupKnob (globalKnobs[2], "focus", "Focus", fr ("Sélectivité du phantom center. Monte-le si des éléments latéraux s'entendent en Monitor > Phantom center only."));
-    setupKnob (globalKnobs[3], "transient", "Transients", fr ("Transient protect : empêche le phantom center d'accentuer les attaques (consonnes, plosives, frappes). Le gain suit le niveau tenu de la voix au lieu de ses crêtes. 0 % : comportement brut ; 50 à 100 % recommandé en mastering."));
-    setupKnob (globalKnobs[4], "out", "Output", fr ("Gain de sortie."));
-    setupKnob (globalKnobs[5], "mix", "Mix", fr ("Dosage global du traitement, du signal d'origine (0 %) au traitement complet (100 %). Seules les corrections sont dosées : c'est un vrai traitement parallèle, sans filtrage en peigne, même en Linear phase."));
+    setupKnob (globalKnobs[2], "out", "Output", fr ("Gain de sortie."));
 
     const char* tolTip[3] = {
         "Strict : protège tôt et garde une image serrée (radio, club, vinyle).",
         "Équilibré : n'intervient que sur ce qui pose vraiment problème en mono.",
         "Large : laisse beaucoup de liberté, ne rattrape que les annulations franches." };
-    const char* reacTip[3] = {
-        "Lente : correction invisible qui suit le morceau. Idéal en mastering.",
-        "Moyenne : bon compromis en mix.",
-        "Rapide : attrape les effets stéréo ponctuels ; l'image peut bouger." };
     for (int i = 0; i < 3; ++i)
     {
         tolBtn[i].setButtonText (fr (tolName[i]));
         tolBtn[i].setTooltip (fr (tolTip[i]) + fr (" Réglage fin : fais glisser le trait ambre d'un vumètre."));
         tolBtn[i].onClick = [this, i] { setParam ("thr", tolValue[i]); };
-        reacBtn[i].setButtonText (fr (reacName[i]));
-        reacBtn[i].setTooltip (fr (reacTip[i]));
-        reacBtn[i].onClick = [this, i] { setParam ("reaction", (float) i); };
-        for (auto* btn : { &tolBtn[i], &reacBtn[i] })
-            addAndMakeVisible (*btn);
+        addAndMakeVisible (tolBtn[i]);
     }
 
     modeBox.addItemList ({ "Zero latency", "Linear phase" }, 1);
@@ -279,16 +266,11 @@ void MidRecoverView::timerCallback()
     }
     for (int k = 0; k < 2; ++k) { globalKnobs[k].slider.setEnabled (! single); globalKnobs[k].slider.setAlpha (single ? 0.25f : 1.0f); globalKnobs[k].label.setAlpha (single ? 0.25f : 1.0f); }
     const float phantomAlpha = param ("mode") > 0.5f ? 1.0f : 0.35f;
-    for (int b = 1; b < 3; ++b) { bandKnobs[b][3].slider.setAlpha (phantomAlpha); bandKnobs[b][3].label.setAlpha (phantomAlpha); }
-    for (int k = 2; k <= 3; ++k) { globalKnobs[k].slider.setAlpha (phantomAlpha); globalKnobs[k].label.setAlpha (phantomAlpha); }
+    for (int b = 1; b < 3; ++b) { bandKnobs[b][2].slider.setAlpha (phantomAlpha); bandKnobs[b][2].label.setAlpha (phantomAlpha); }
 
     const float thr = param ("thr");
-    const int reaction = (int) param ("reaction");
     for (int i = 0; i < 3; ++i)
-    {
         tolBtn[i].setToggleState (std::abs (thr - tolValue[i]) < 0.005f, juce::dontSendNotification);
-        reacBtn[i].setToggleState (reaction == i, juce::dontSendNotification);
-    }
 
     const bool tips = param ("tips") > 0.5f;
     if (tips && tooltipWindow == nullptr) tooltipWindow = std::make_unique<juce::TooltipWindow> (this, 500);
@@ -368,9 +350,12 @@ void MidRecoverView::resized()
             bandSection[b][r] = row;
             row.removeFromTop (16);   // section caption
             const int kw = row.getWidth() / 2;
-            if (b == 0 && r == 1)   // low band: Center alone, centred
+            if (r == 1)   // centre row: Phantom alone, centred (nothing on the low band)
+            {
+                if (b == 0) continue;
                 row = row.withSizeKeepingCentre (kw, row.getHeight());
-            for (int k = 0; k < (b == 0 && r == 1 ? 1 : 2); ++k)
+            }
+            for (int k = 0; k < (r == 1 ? 1 : 2); ++k)
             {
                 auto cell = row.removeFromLeft (kw).reduced (4, 0);
                 auto& kn = bandKnobs[b][r * 2 + k];
@@ -380,52 +365,46 @@ void MidRecoverView::resized()
         }
     }
 
-    // ---- global panel: Crossover (2) | Mono Guard (3) | Phantom (1) | Sortie (1)
+    // ---- global panel: Crossover (2 knobs) | Mono Guard (tolerance) | Sortie (output + gain match)
     auto g = globalPanel.reduced (14, 8);
     g.removeFromTop (22);
-    const int unit = (g.getWidth() - 3 * gap) / 10;
-    const int span[4] = { 2, 3, 2, 3 };
-    int knob = 0;
-    for (int grp = 0; grp < 4; ++grp)
+    const int unit = (g.getWidth() - 2 * gap) / 9;
+    const int span[3] = { 2, 4, 3 };
+    for (int grp = 0; grp < 3; ++grp)
     {
-        globalGroup[grp] = g.removeFromLeft (unit * span[grp]);
-        if (grp < 3) g.removeFromLeft (gap);
+        globalGroup[grp] = g.removeFromLeft (grp == 2 ? g.getWidth() : unit * span[grp]);
+        if (grp < 2) g.removeFromLeft (gap);
         auto cell = globalGroup[grp].withTrimmedTop (16);
-        if (grp == 1)
+        if (grp == 0)
         {
-            cell.removeFromTop (8);
-            for (int r = 0; r < 2; ++r)
-            {
-                auto row = cell.removeFromTop (34).reduced (0, 3);
-                guardRow[r] = row;
-                row.removeFromLeft (78);
-                const int bw = row.getWidth() / 3;
-                for (int i = 0; i < 3; ++i)
-                    (r == 0 ? tolBtn[i] : reacBtn[i]).setBounds (row.removeFromLeft (bw).reduced (2, 0));
-                cell.removeFromTop (6);
-            }
-            continue;
-        }
-        if (grp == 3)
-        {
-            for (int k : { 4, 5 })
+            for (int k = 0; k < 2; ++k)
             {
                 auto c = cell.removeFromLeft (unit).reduced (6, 0);
                 globalKnobs[k].label.setBounds (c.removeFromTop (15));
                 globalKnobs[k].slider.setBounds (c);
             }
-            knob = 6;
-            auto side = cell.reduced (4, 0);
-            side.removeFromTop (22);
-            gainMatchBtn.setBounds (side.removeFromTop (26));
-            gainMatchText = side.removeFromTop (20);
-            continue;
         }
-        for (int k = 0; k < span[grp]; ++k, ++knob)
+        else if (grp == 1)
+        {
+            cell.removeFromTop (22);
+            auto row = cell.removeFromTop (34).reduced (0, 3);
+            guardRow = row;
+            row.removeFromLeft (78);
+            const int bw = row.getWidth() / 3;
+            for (int i = 0; i < 3; ++i)
+                tolBtn[i].setBounds (row.removeFromLeft (bw).reduced (2, 0));
+            cell.removeFromTop (8);
+            guardHint = cell.removeFromTop (34);
+        }
+        else
         {
             auto c = cell.removeFromLeft (unit).reduced (6, 0);
-            globalKnobs[knob].label.setBounds (c.removeFromTop (15));
-            globalKnobs[knob].slider.setBounds (c);
+            globalKnobs[2].label.setBounds (c.removeFromTop (15));
+            globalKnobs[2].slider.setBounds (c);
+            auto side = cell.reduced (10, 0);
+            side.removeFromTop (34);
+            gainMatchBtn.setBounds (side.removeFromTop (26).withWidth (130));
+            gainMatchText = side.removeFromTop (20);
         }
     }
 
@@ -574,8 +553,7 @@ void MidRecoverView::drawTips (juce::Graphics& g, juce::Rectangle<int> r)
             line ((single ? fr ("Spectre complet") : fr (bandFr[gb])) + fr (" : Guard rétrécit de ") + juce::String (juce::roundToInt (meterAuto[gb] * 100))
                   + fr (" % pour tenir la tolérance ") + toleranceName() + ".", gc);
         else if (anyGuard)
-            line (fr ("Mono Guard actif (tolérance ") + toleranceName() + fr (", réaction ") + fr (reacName[juce::jlimit (0, 2, (int) param ("reaction"))])
-                  + fr (") : rien à corriger pour l'instant."), gc);
+            line (fr ("Mono Guard actif (tolérance ") + toleranceName() + fr (") : rien à corriger pour l'instant."), gc);
         else
             line (fr ("Mono Guard : coche Guard sur une bande pour la protéger. Fais glisser le trait ambre d'un vumètre pour la tolérance."), gc);
     }
@@ -585,7 +563,7 @@ void MidRecoverView::drawTips (juce::Graphics& g, juce::Rectangle<int> r)
     if (! linear && phantomUsed)
         line (fr ("Phantom center : actif uniquement en mode Linear phase."), ui::cool);
     else
-        line (fr ("Phantom center : contrôle l'extraction en Monitor > Phantom center only, monte Focus si des côtés s'y entendent."), ui::cool);
+        line (fr ("Phantom center : vérifie l'extraction en Monitor > Phantom center only. En mastering, 0,3 à 1,5 dB suffisent."), ui::cool);
 
     line (linear ? fr ("Linear phase : latence ") + juce::String (1000.0 * proc.engine.latency() / proc.currentSampleRate, 1)
                        + fr (" ms compensée par le DAW, léger pré-écho possible sur les transitoires.")
@@ -631,17 +609,27 @@ void MidRecoverView::paint (juce::Graphics& g)
         drawPanel (g, bandPanel[b], single ? juce::String ("FULL") : juce::String (bandTitle[b]), single ? fr ("spectre complet") : bandRange (b));
         for (int r = 0; r < 2; ++r)
             caption (g, bandSection[b][r], sectionName[r], 54);
+        if (b == 0 && ! single)
+        {
+            g.setColour (ui::faint);
+            g.setFont (ui::font (11.0f, 1));
+            g.drawFittedText (fr ("Pas de phantom center dans le grave : le bas reste intact."),
+                              bandSection[0][1].withTrimmedTop (24).reduced (10, 0), juce::Justification::centredTop, 2, 0.95f);
+        }
         drawMeter (g, meterArea[b], b);
     }
 
     drawPanel (g, globalPanel, "GLOBAL", {});
-    const char* groupName[4] = { "CROSSOVER", "MONO GUARD", "PHANTOM", "SORTIE" };
-    for (int grp = 0; grp < 4; ++grp)
+    const char* groupName[3] = { "CROSSOVER", "MONO GUARD", "SORTIE" };
+    for (int grp = 0; grp < 3; ++grp)
         caption (g, globalGroup[grp], groupName[grp], 84);
     g.setFont (ui::font (12.0f, 2));
     g.setColour (ui::ink);
-    g.drawText (fr ("Tolérance"), guardRow[0].withWidth (76), juce::Justification::centredLeft);
-    g.drawText (fr ("Réaction"), guardRow[1].withWidth (76), juce::Justification::centredLeft);
+    g.drawText (fr ("Tolérance"), guardRow.withWidth (76), juce::Justification::centredLeft);
+    g.setColour (ui::sub);
+    g.setFont (ui::font (11.0f, 1));
+    g.drawFittedText (fr ("Correction lente et invisible qui suit le morceau. Réglage fin : fais glisser le trait ambre d'un vumètre."),
+                      guardHint.withTrimmedLeft (2), juce::Justification::topLeft, 2, 0.95f);
     if (param ("gainmatch") > 0.5f)
     {
         g.setColour (std::abs (gainMatchDb) > 0.05f ? ui::amberInk : ui::sub);

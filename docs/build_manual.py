@@ -53,10 +53,10 @@ S.append(Spacer(1, 70 * mm))
 S.append(Paragraph("DVIANCE", ParagraphStyle("c1", fontName="BodyB", fontSize=34, leading=40, textColor=INK)))
 S.append(Paragraph("MID RECOVER", ParagraphStyle("c2", fontName="BodyB", fontSize=34, leading=42, textColor=ACCENT)))
 S.append(Spacer(1, 8))
-S.append(Paragraph("Manuel d'utilisation — version 1.9.2", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
+S.append(Paragraph("Manuel d'utilisation — version 2.0.0", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
 S.append(Spacer(1, 18))
 S.append(Paragraph("Restauration du mid, compatibilité mono et phantom center, en trois bandes.<br/>"
-                   "VST3 (Windows, macOS), AU (macOS) et JSFX (REAPER).",
+                   "VST3 (Windows, macOS) et AU (macOS).",
                    ParagraphStyle("c4", parent=body, fontSize=11, leading=16, textColor=GREY)))
 S.append(NextPageTemplate("main"))
 S.append(PageBreak())
@@ -69,7 +69,7 @@ P("Certaines sources sont trop larges : synthés en unisson très désaccordé, 
   "disparaît au lieu de revenir au centre.")
 P("Mid Recover sépare le signal en trois bandes et travaille chacune en Mid/Side. Il peut rétrécir une bande et "
   "replier dans le centre ce qui s'annulerait en mono (<b>Recover</b>), surveiller et corriger automatiquement la "
-  "compatibilité mono (<b>Mono Guard</b>), régler le niveau du centre façon Waves Center (<b>Center</b>), et agir sur le "
+  "compatibilité mono (<b>Mono Guard</b>), et agir sur le "
   "centre fantôme réel, c'est-à-dire ce que l'oreille place au milieu (<b>Phantom center</b>).")
 P("Le plugin est pensé pour rester propre en mastering : tous les réglages au neutre, la sortie est identique au bit "
   "près à l'entrée, et le traitement n'ajoute que la correction demandée.", note)
@@ -81,8 +81,8 @@ P("<b>Windows.</b> Copiez <i>Mid Recover.vst3</i> dans <i>C:\\Program Files\\Com
 P("<b>macOS.</b> Copiez le fichier <i>.vst3</i> dans <i>~/Library/Audio/Plug-Ins/VST3</i> et, pour Logic ou les hôtes AU, le "
   "fichier <i>.component</i> dans <i>~/Library/Audio/Plug-Ins/Components</i>. Le plugin n'est pas signé : lancez une fois "
   "dans le Terminal <i>xattr -dr com.apple.quarantine</i> suivi du chemin du plugin, sinon macOS refusera de le charger.")
-P("<b>REAPER (JSFX).</b> Placez <i>MidRecover.jsfx</i> dans le dossier Effects de REAPER (Options &gt; Show REAPER "
-  "resource path). Le JSFX peut aussi être chargé dans d'autres DAW via l'hôte gratuit YSFX.")
+P("<b>REAPER (JSFX).</b> Le dossier <i>jsfx</i> du dépôt contient l'ancienne version JSFX, qui n'est plus maintenue : "
+  "ses réglages ne correspondent plus à ce manuel. Utilisez le VST3 dans REAPER.")
 P("Les versions VST3 et AU se compilent automatiquement à chaque modification du dépôt GitHub du projet, dans l'onglet "
   "Actions.", small)
 
@@ -95,10 +95,10 @@ S.append(Paragraph("Exemple : Mono Guard actif sur le médium et l'aigu, Recover
 P("L'interface se lit de haut en bas. La <b>barre du haut</b> réunit les presets, le comparateur A/B, la case Single "
   "band, le Bypass, le mode de traitement, le menu Monitor (ce que vous écoutez) et l'interrupteur Tips. Viennent ensuite <b>trois cadres de bande</b>, grave, médium et aigu ; leur titre "
   "indique la plage de fréquences réelle, mise à jour quand vous déplacez les crossovers. Chaque cadre contient le "
-  "vumètre de la bande, un bouton S (solo), la case Guard et quatre boutons rangés en deux sections : IMAGE (Width, Recover) et CENTRE "
-  "(Center, Phantom). Ces boutons n'agissent que sur leur bande.")
+  "vumètre de la bande, un bouton S (solo), la case Guard et ses boutons rangés en deux sections : IMAGE (Width, Recover) et CENTRE "
+  "(Phantom, absent de la bande grave). Ces boutons n'agissent que sur leur bande.")
 P("Le cadre <b>GLOBAL</b> rassemble les réglages communs aux trois bandes : les deux fréquences de séparation, la "
-  "tolérance et la réaction du Mono Guard, le Focus et la protection des transitoires du phantom center, le gain de sortie et le Gain match. Tout en bas, le "
+  "tolérance du Mono Guard, le gain de sortie et le Gain match. Tout en bas, le "
   "<b>panneau Tips</b> donne un diagnostic en temps réel. Le cadre <b>ANALYSE</b>, à droite, montre le vectorscope et "
   "le ruban stéréo par fréquence et l'historique de corrélation (chapitre 9).")
 P("La fenêtre est redimensionnable : tirez son coin inférieur droit. Les proportions sont conservées, de 60 à 160 % de "
@@ -117,7 +117,7 @@ S.append(PageBreak())
 P("4. Les réglages de bande", h1)
 P("<b>Width</b> règle la largeur de la bande, de 0 à 200 %. À 100 % rien ne change ; en dessous, le Side est réduit "
   "(0 % rend la bande mono) ; au-dessus, la bande est élargie. Élargir augmente le risque de pertes en mono : gardez un "
-  "œil sur le vumètre.")
+  "œil sur le vumètre, et associez l'élargissement à Recover au-delà de 100 % ou à Guard (preset Élargir sans perte mono).")
 P("<b>Recover</b> va de 0 à 200 %. Jusqu'à 100 %, il décide du sort du Side retiré par Width ou par Mono Guard : à 0 %, "
   "il est simplement supprimé ; à 100 %, valeur par défaut, il est replié dans le centre, décorrélé pour ne pas créer "
   "de filtrage. Recover est intelligent : il ne récupère que la part du Side qui s'annulerait réellement en mono. Une "
@@ -141,11 +141,8 @@ P("En Linear phase, la plage au-delà de 100 % ajoute aussi une logique de <b>pu
   "garde tout son poids stéréo ; en contrepartie, ces éléments pannés deviennent jusqu'à 3 dB plus forts en mono. "
   "Cette logique n'agit que sur ce que Width ou Guard retirent, donc pas à Width 100 %. Elle n'existe pas en Zero "
   "latency, où elle créerait du filtrage en peigne.")
-P("<b>Center</b> est le gain du Mid de la bande, de −12 à +12 dB. Il avance ou recule tout ce qui est commun aux deux "
-  "canaux, à la manière d'un Waves Center. C'est un réglage large : il entraîne aussi la part centrale des éléments "
-  "pannés et des réverbérations.")
-P("<b>Phantom</b> est le gain du centre fantôme, de −6 à +6 dB par pas de 0,05 dB. Contrairement à Center, il ne touche "
-  "que ce qui arrive au même niveau et en phase des deux côtés, fréquence par fréquence : en pratique la voix lead, "
+P("<b>Phantom</b> est le gain du centre fantôme, de −6 à +6 dB par pas de 0,05 dB. Contrairement à un simple gain "
+  "du Mid, il ne touche que ce qui arrive au même niveau et en phase des deux côtés, fréquence par fréquence : en pratique la voix lead, "
   "la snare et les attaques. Il n'existe que sur les bandes médium et aigu : le grave, sous la coupure Low/Mid (120 Hz en "
   "Single band), est volontairement exclu du traitement, filtre raide à l'appui, pour ne jamais modifier l'équilibre "
   "kick/basse. Il n'est actif qu'en mode Linear phase (voir chapitre 6) ; en Zero latency, le bouton "
@@ -157,19 +154,14 @@ table([
     ["Réglage", "Plage", "Défaut", "Rôle"],
     ["Width", "0 à 200 %", "100 %", "Largeur de la bande"],
     ["Recover", "0 à 200 %", "100 %", "Repli dans le centre de ce qui s'annulerait en mono ; au-delà de 100 %, renfort mono"],
-    ["Center", "−12 à +12 dB", "0 dB", "Gain du Mid de la bande"],
     ["Phantom", "−6 à +6 dB", "0 dB", "Gain du centre fantôme, médium et aigu (Linear phase)"],
     ["Guard", "Off / On", "Off", "Protection mono automatique"],
     ["Low/Mid", "40 à 1000 Hz", "180 Hz", "Séparation grave / médium"],
     ["Mid/High", "1 à 12 kHz", "2,5 kHz", "Séparation médium / aigu (toujours au moins le double de Low/Mid)"],
     ["Tolérance", "Strict, Équilibré, Large ou Perso", "Équilibré", "Seuil d'intervention du Mono Guard"],
-    ["Réaction", "Lente, Moyenne, Rapide", "Lente", "Vitesse du Mono Guard"],
-    ["Focus", "1 à 10", "4", "Sélectivité du phantom center"],
-    ["Transients", "0 à 100 %", "60 %", "Protection des attaques du phantom center"],
     ["Output", "−12 à +12 dB", "0 dB", "Gain de sortie"],
     ["Gain match", "Off / On", "Off", "Compensation automatique du niveau"],
     ["Single band", "Off / On", "Off", "Spectre complet via la bande centrale"],
-    ["Mix", "0 à 100 %", "100 %", "Dosage global du traitement (parallèle)"],
     ["Bypass", "Off / On", "Off", "Signal d'origine, latence compensée"],
     ["Solo", "Off, Low, Mid, High", "Off", "Écoute d'une seule bande"],
 ], [28 * mm, 42 * mm, 22 * mm, 78 * mm])
@@ -181,7 +173,7 @@ P("Mono Guard protège une bande contre les pertes en mono sans que vous ayez à
   "durablement dessous, il calcule la largeur exacte qui permet de revenir au niveau du trait, en tenant compte de ce "
   "que Recover replie au centre, et s'y rend en douceur. La correction est proportionnelle : un petit écart donne une "
   "petite correction. La quantité repliée suit le réglage Recover de la bande ; à 0 %, Guard se contente de rétrécir.")
-P("Guard mesure la corrélation sur une durée qui dépend de la Réaction, alors que le vumètre de la bande montre "
+P("Guard mesure la corrélation sur environ 450 ms, alors que le vumètre de la bande montre "
   "l'image en temps réel. Il est donc normal de voir la barre plonger brièvement sous le trait ambre sans que Guard "
   "intervienne : il ignore les creux passagers et ne corrige que ce qui dure.", note)
 P("La <b>Tolérance</b> fixe ce seuil. <b>Strict</b> (0,3) intervient tôt et garde une image serrée, utile pour la radio, "
@@ -190,16 +182,10 @@ P("La <b>Tolérance</b> fixe ce seuil. <b>Strict</b> (0,3) intervient tôt et ga
   "beaucoup de liberté et ne rattrape que les annulations franches. Pour un réglage fin, "
   "faites glisser le trait ambre directement sur n'importe quel vumètre ; la tolérance passe alors en <b>Perso</b> et sa "
   "valeur s'affiche dans le cadre GLOBAL.")
-P("La <b>Réaction</b> règle à la fois la durée de mesure et la vitesse de correction. <b>Lente</b> agit comme une correction invisible qui suit l'évolution du morceau, "
-  "idéale en mastering. <b>Moyenne</b> convient au mix. <b>Rapide</b> attrape les effets stéréo ponctuels, au risque "
-  "d'entendre l'image bouger. Le retour à la largeur d'origine est toujours quatre fois plus lent que la correction, "
-  "pour éviter que l'image ne « respire ».")
-table([
-    ["Tolérance", "Corrélation visée", "Réaction", "Mesure", "Correction"],
-    ["Strict", "0,3", "Lente", "450 ms", "300 ms"],
-    ["Équilibré", "0", "Moyenne", "120 ms", "80 ms"],
-    ["Large", "−0,3", "Rapide", "30 ms", "20 ms"],
-], [30 * mm, 38 * mm, 30 * mm, 36 * mm, 36 * mm])
+P("La vitesse du Guard est fixe, réglée pour le mastering : il corrige en 300 ms environ et revient à la largeur "
+  "d'origine en 1,2 s. C'est une correction invisible qui suit l'évolution du morceau, sans faire bouger l'image ni "
+  "« respirer » le stéréo. Les anciennes vitesses Moyenne et Rapide ont été retirées : elles faisaient entendre la "
+  "correction.")
 
 # ------------------------------------------------------------------ 6
 P("6. Modes de traitement", h1)
@@ -239,17 +225,14 @@ P("Le Mid n'est pas « ce qu'on entend au centre » : c'est la somme de ce qui e
 P("Pour la compatibilité mono, il agit dans les deux sens : remonter légèrement le centre solidifie le mix en mono sans "
   "le rétrécir en stéréo ; le baisser donne une impression de largeur sans pousser le Side, donc sans créer "
   "d'annulations. Il peut aussi dépanner pour rééquilibrer une voix noyée dans un mix dont vous n'avez pas les pistes.")
-P("Le réglage <b>Focus</b> fixe la sélectivité de l'extraction. À 4, valeur par défaut, l'extraction est équilibrée ; "
-  "plus haut, seul le centre strict est touché. Vérifiez toujours ce qui est extrait avec Monitor &gt; Phantom center "
-  "only : vous devriez entendre surtout la voix et la rythmique. Si des guitares ou des réverbérations s'y glissent, "
-  "montez le Focus.")
-P("Le réglage <b>Transients</b> (Transient protect) évite que le phantom center accentue les attaques. Les consonnes, "
-  "plosives et frappes sont les moments les plus purement centraux d'un mix : sans protection, elles reçoivent le "
-  "gain complet alors que le corps de la voix, mêlé au reste, n'en reçoit qu'une partie, ce qui crée des crêtes. Avec "
-  "la protection, le plugin compare à chaque fréquence le niveau instantané à son niveau récent et, sur une attaque, "
-  "n'applique le gain qu'au niveau tenu. La voix est avancée dans son ensemble, sans que ses attaques ressortent. À "
-  "0 %, le comportement est brut ; la valeur par défaut, 60 %, convient à la plupart des cas, et 100 % aux voix très "
-  "percussives. Sur un test avec attaques centrées, l'accentuation passe de +1,35 dB sans protection à +0,1 dB à 100 %.")
+P("La sélectivité de l'extraction et la protection des transitoires sont fixes, réglées sur les valeurs qui "
+  "fonctionnent en mastering. Vérifiez toujours ce qui est extrait avec Monitor &gt; Phantom center only : vous "
+  "devriez entendre surtout la voix et la rythmique.")
+P("La <b>protection des transitoires</b> évite que le phantom center accentue les attaques. Les consonnes, plosives et "
+  "frappes sont les moments les plus purement centraux d'un mix : sans protection, elles recevraient le gain complet "
+  "alors que le corps de la voix, mêlé au reste, n'en reçoit qu'une partie. Le plugin compare à chaque fréquence le "
+  "niveau instantané à son niveau récent et, sur une attaque, n'applique le gain qu'au niveau tenu. Sur un test avec "
+  "attaques centrées et +6 dB de Phantom, l'accentuation des attaques reste sous +0,5 dB.")
 P("En mastering, des valeurs de 0,3 à 1,5 dB suffisent. Comme seule la différence est ajoutée, un réglage de +1 dB "
   "n'ajoute qu'environ 12 % du signal extrait : les éventuelles imperfections de l'extraction restent très en dessous "
   "du programme. Sur des mixes très denses, où le centre et les côtés se recouvrent beaucoup en fréquence, restez "
@@ -257,7 +240,7 @@ P("En mastering, des valeurs de 0,3 à 1,5 dB suffisent. Comme seule la différe
 
 # ------------------------------------------------------------------ 8
 P("8. Gain match", h1)
-P("Monter Center, Phantom ou Recover augmente le niveau global, et l'oreille préfère toujours ce qui est plus fort : "
+P("Élargir, monter Phantom ou Recover augmente le niveau global, et l'oreille préfère toujours ce qui est plus fort : "
   "les comparaisons avant/après sont alors faussées. L'option <b>Gain match</b>, dans le groupe SORTIE, compare en "
   "continu le niveau traité au niveau d'origine sur quelques secondes et corrige la sortie en douceur, pour que seul "
   "l'équilibre change, pas le volume. La compensation appliquée s'affiche sous la case. Elle reste exactement à 0 dB "
@@ -271,10 +254,6 @@ P("<b>Bypass.</b> Le bouton Bypass, dans la barre du haut, fait entendre le sign
   "compensé en latence, donc la comparaison reste calée dans le temps même en Linear phase, et il passe par un fondu "
   "de 20 ms pour éviter les clics. Il neutralise aussi Gain match et Output : vous comparez le traitement, pas un "
   "changement de volume. Le bypass de votre DAW utilise le même mécanisme.")
-P("<b>Mix.</b> Dans le groupe SORTIE, Mix dose l'ensemble du traitement, de 0 % (signal d'origine) à 100 %. Seules les "
-  "corrections sont dosées : c'est un vrai traitement parallèle, sans filtrage en peigne, même en Linear phase, ce "
-  "qu'un mélange sec/traité classique ne permet pas. Vous pouvez par exemple régler franchement, puis ne garder que "
-  "30 à 50 % de l'effet. Le gain Output reste appliqué à 0 %.")
 P("<b>Solo.</b> Le bouton S de chaque bande fait entendre cette bande seule, traitée, sans le phantom center. Recliquez "
   "pour revenir à l'écoute complète. C'est le moyen le plus rapide de repérer où se trouve un problème de largeur et de "
   "placer les crossovers. Le solo n'existe pas en Single band.")
@@ -322,28 +301,31 @@ P("Un grave mono et solide", h2)
 P("Réglez Low/Mid entre 100 et 200 Hz et Width de la bande grave entre 0 et 20 %. Le bas du spectre devient compact, "
   "plus puissant sur les petits systèmes et compatible avec la gravure vinyle.")
 P("Sécuriser un master", h2)
-P("Partez du preset Mastering sûr, ou passez en Linear phase et cochez Guard sur les trois bandes avec la tolérance Équilibré et la réaction Lente : le "
+P("Partez du preset Mastering sûr, ou passez en Linear phase et cochez Guard sur les trois bandes avec la tolérance Équilibré : le "
   "plugin n'interviendra que sur les passages problématiques. Si besoin, ajustez le centre avec Phantom par petites "
-  "touches, après avoir vérifié l'extraction en Phantom center only. Comparez avec Bypass, dosez avec Mix si besoin, "
+  "touches, après avoir vérifié l'extraction en Phantom center only. Comparez avec Bypass, "
   "et un dernier passage en Mono check confirme le résultat.")
 
 P("12. Questions fréquentes", h1)
 P("<b>Pourquoi Recover ne change rien ?</b> Jusqu'à 100 %, il ne s'applique qu'au Side retiré : laissez Width sous "
   "100 %, activez Guard, ou montez Recover au-delà de 100 %. Et si la source est simplement pannée, ou déjà compatible "
   "mono, il n'y a rien à récupérer, c'est voulu.")
-P("<b>Pourquoi Phantom et Focus sont-ils grisés ?</b> Le phantom center demande une analyse spectrale qui n'existe qu'en "
+P("<b>Pourquoi Phantom est-il grisé ?</b> Le phantom center demande une analyse spectrale qui n'existe qu'en "
   "mode Linear phase.")
 P("<b>Le plugin colore-t-il le son au neutre ?</b> Non : la sortie est identique au bit près, dans les deux modes. Cette "
   "propriété est vérifiée automatiquement à chaque compilation.")
-P("<b>Le phantom center fait ressortir les attaques de la voix ?</b> Montez Transients vers 80 à 100 %, et "
-  "éventuellement baissez un peu le Focus.")
+P("<b>Où sont passés Center, Mix, Focus, Transients et Réaction ?</b> Retirés en version 2.0 : Center faisait "
+  "double emploi avec Width (monter le Mid ou baisser le Side, c'est le même geste une fois le niveau compensé), Mix "
+  "revenait à un réglage intermédiaire de Width, et les trois autres sont désormais fixés aux valeurs qui "
+  "fonctionnent en mastering. Un projet enregistré avec une version antérieure se recharge, mais ces réglages sont "
+  "ignorés.")
 P("<b>Pourquoi le niveau bouge-t-il lentement après un réglage ?</b> C'est Gain match qui se recale sur quelques "
   "secondes. Désactivez-le si vous préférez régler le niveau vous-même.")
 P("<b>Quelle version ai-je ?</b> Le numéro est affiché à côté du nom du plugin, en haut à gauche. Il change à "
   "chaque mise à jour, ce qui permet aussi à votre DAW de détecter la nouvelle version.")
 P("<b>Le plugin accepte-t-il le mono ?</b> Non, il est conçu pour une entrée et une sortie stéréo.")
 S.append(Spacer(1, 16))
-P("Mid Recover 1.9.2 — DVIANCE, Bruxelles.", small)
+P("Mid Recover 2.0.0 — DVIANCE, Bruxelles.", small)
 
 
 # ------------------------------------------------------------------ page decoration

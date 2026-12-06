@@ -49,12 +49,12 @@ private:
     MidRecoverProcessor& proc;
     HardwareLookAndFeel lnf;
 
-    Knob bandKnobs[3][4];   // width, recover, center, phantom
+    Knob bandKnobs[3][3];   // width, recover, phantom
     juce::ToggleButton autoBtn[3];
     std::unique_ptr<ButtonAtt> autoAtt[3];
 
-    Knob globalKnobs[6];    // f1, f2, focus, transient, out, mix
-    juce::TextButton tolBtn[3], reacBtn[3];
+    Knob globalKnobs[3];    // f1, f2, out
+    juce::TextButton tolBtn[3];
 
     juce::ComboBox modeBox, monitorBox;
     std::unique_ptr<ComboAtt> modeAtt, monitorAtt;
@@ -86,7 +86,7 @@ private:
 
     float meterIn[3] { 1, 1, 1 }, meterOut[3] { 1, 1, 1 }, meterAuto[3] {};
     juce::Rectangle<float> meterArea[3];
-    juce::Rectangle<int> bandPanel[3], globalPanel, globalGroup[4], bandSection[3][2], guardRow[2], tipsArea;
+    juce::Rectangle<int> bandPanel[3], globalPanel, globalGroup[3], bandSection[3][2], guardRow, guardHint, tipsArea;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MidRecoverView)
 };

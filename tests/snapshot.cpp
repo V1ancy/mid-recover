@@ -13,7 +13,6 @@ int main (int argc, char** argv)
     p->prepareToPlay (48000, 512);
     if (argc > 2) { auto& ap = static_cast<MidRecoverProcessor*> (p.get())->apvts;
         for (auto id : { "auto_mid", "auto_high" }) ap.getParameter (id)->setValueNotifyingHost (1.0f);
-        ap.getParameter ("reaction")->setValueNotifyingHost (1.0f);
         ap.getParameter ("gainmatch")->setValueNotifyingHost (1.0f);
         if (argc > 3) ap.getParameter ("single")->setValueNotifyingHost (1.0f);
         ap.getParameter ("recover_low")->setValueNotifyingHost (ap.getParameter ("recover_low")->convertTo0to1 (150.0f)); }

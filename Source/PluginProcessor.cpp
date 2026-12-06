@@ -36,16 +36,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout MidRecoverProcessor::createL
         const String n (bandName[b]);
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pid ("width", b), 1 }, n + " Width", NormalisableRange<float> (0, 200, 1), 100.0f, pct));
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pid ("recover", b), 1 }, n + " Recover", NormalisableRange<float> (0, 200, 1), 100.0f, pct));
-        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pid ("center", b), 1 }, n + " Center", NormalisableRange<float> (-12, 12, 0.1f), 0.0f, db));
         if (b > 0)   // no phantom centre on the low band
             layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pid ("phantom", b), 1 }, n + " Phantom Center", NormalisableRange<float> (-6, 6, 0.05f), 0.0f, db));
         layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid ("auto", b), 1 }, n + " Mono Guard", false));
     }
 
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "thr", 1 }, "Mono Guard Tolerance", NormalisableRange<float> (-0.6f, 0.9f, 0.01f), 0.0f));
-    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "reaction", 1 }, "Mono Guard Reaction", StringArray { "Lente", "Moyenne", "Rapide" }, 0));
-    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "focus", 1 }, "Phantom Focus", NormalisableRange<float> (1.0f, 10.0f, 0.1f), 4.0f));
-    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "transient", 1 }, "Phantom Transient Protect", NormalisableRange<float> (0, 100, 1), 60.0f, pct));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "out", 1 }, "Output", NormalisableRange<float> (-12, 12, 0.1f), 0.0f, db));
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "monitor", 1 }, "Monitor",
                                                         StringArray { "Stereo", "Mono check", "Recovered only", "Phantom center only" }, 0));
@@ -53,7 +49,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout MidRecoverProcessor::createL
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "tips", 1 }, "Tips", true));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "gainmatch", 1 }, "Gain Match", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "single", 1 }, "Single Band", false));
-    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "mix", 1 }, "Mix", NormalisableRange<float> (0, 100, 1), 100.0f, pct));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "bypass", 1 }, "Bypass", false));
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "solo", 1 }, "Solo", StringArray { "Off", "Low", "Mid", "High" }, 0));
     return layout;
@@ -68,18 +63,14 @@ void MidRecoverProcessor::updateEngineParams()
     {
         p.width[b] = v (pid ("width", b)) / 100.0;
         p.recover[b] = v (pid ("recover", b)) / 100.0;
-        p.centerDb[b] = v (pid ("center", b));
         p.phantomDb[b] = b > 0 ? v (pid ("phantom", b)) : 0.0;
         p.autoOn[b] = v (pid ("auto", b)) > 0.5;
     }
-    static const double reactionMs[3] = { 300.0, 80.0, 20.0 };
-    p.transient = v ("transient") / 100.0;
-    p.thr = v ("thr"); p.speedMs = reactionMs[juce::jlimit (0, 2, (int) v ("reaction"))]; p.focus = v ("focus"); p.outDb = v ("out");
+    p.thr = v ("thr"); p.outDb = v ("out");
     p.monitor = (int) v ("monitor");
     p.mode = (int) v ("mode");
     p.gainMatch = v ("gainmatch") > 0.5;
     p.singleBand = v ("single") > 0.5;
-    p.mix = v ("mix") / 100.0;
     p.bypass = v ("bypass") > 0.5;
     p.solo = (int) v ("solo");
     engine.setParams (p);
@@ -151,20 +142,19 @@ void MidRecoverProcessor::applyPreset (int index)
     switch (index)
     {
         case 1:   // Mastering sur
-            set ("mode", 1); set ("gainmatch", 1); set ("thr", 0.0f); set ("reaction", 0);
+            set ("mode", 1); set ("gainmatch", 1); set ("thr", 0.0f);
             for (auto b : { "low", "mid", "high" }) set (juce::String ("auto_") + b, 1);
-            set ("width_low", 60); set ("transient", 60);
+            set ("width_low", 60);
             break;
         case 2:   // Grave mono
             set ("f1", 150); set ("width_low", 10);
             break;
         case 3:   // Voix devant
             set ("mode", 1); set ("gainmatch", 1); set ("phantom_mid", 1.5f); set ("phantom_high", 0.7f);
-            set ("transient", 70); set ("focus", 4.5f);
             break;
         case 4:   // Synthe trop large
             set ("width_mid", 60); set ("width_high", 70); set ("width_low", 40);
-            set ("auto_mid", 1); set ("auto_high", 1); set ("reaction", 1);
+            set ("auto_mid", 1); set ("auto_high", 1);
             break;
         case 5:   // Elargir sans perte mono
             set ("width_low", 50); set ("width_mid", 130); set ("width_high", 140);
@@ -172,7 +162,7 @@ void MidRecoverProcessor::applyPreset (int index)
             break;
         case 6:   // Mono Guard partout
             for (auto b : { "low", "mid", "high" }) set (juce::String ("auto_") + b, 1);
-            set ("thr", 0.0f); set ("reaction", 1);
+            set ("thr", 0.0f);
             break;
         default: break;
     }
