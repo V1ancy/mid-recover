@@ -245,6 +245,11 @@ void MidRecoverView::timerCallback()
         }
         scopeScale = juce::jmax (peak, scopeScale * 0.97f, 1e-4f);
         corrNow = proc.engine.meterCorr.load();
+        // a setting moved: shorten the trend memory to ~0.5 s so the ribbon shows the change right away,
+        // then it lengthens back to 6 s by itself
+        double sig = 0; int idx = 1;
+        for (auto* prm : proc.getParameters()) sig += prm->getValue() * (double) (idx++);
+        if (sig != lastParamSig) { lastParamSig = sig; for (auto& nk : bN) nk = juce::jmin (nk, 15.0); }
         updateWidthSpectrum();
         corrHistory[(size_t) corrPos] = corrNow;
         corrPos = (corrPos + 1) % (int) corrHistory.size();
@@ -652,6 +657,8 @@ void MidRecoverView::updateWidthSpectrum()
 {
     // complex spectra of L and R over the last 4096 output samples
     const int w = proc.engine.scopeWrite.load();
+    if (w == lastScopeWrite) return;   // transport stopped: nothing new, the trend stays on screen
+    lastScopeWrite = w;
     std::fill (fftL.begin(), fftL.end(), 0.0f);
     std::fill (fftR.begin(), fftR.end(), 0.0f);
     for (int i = 0; i < 4096; ++i)
@@ -664,6 +671,18 @@ void MidRecoverView::updateWidthSpectrum()
     widthFft.performRealOnlyForwardTransform (fftR.data(), true);
 
     const double sr = proc.currentSampleRate > 0 ? proc.currentSampleRate : 48000.0;
+
+    // frame level: below about -70 dBFS (silence, reverb tail end, stopped transport) nothing is integrated
+    double frameTot = 0;
+    for (int i = 1; i < 2048; ++i)
+        frameTot += fftL[(size_t) (2 * i)] * fftL[(size_t) (2 * i)] + fftL[(size_t) (2 * i + 1)] * fftL[(size_t) (2 * i + 1)]
+                  + fftR[(size_t) (2 * i)] * fftR[(size_t) (2 * i)] + fftR[(size_t) (2 * i + 1)] * fftR[(size_t) (2 * i + 1)];
+    constexpr double winPower = 4096.0 * 0.375;   // Hann window, sum of w^2
+    if (frameTot / (winPower * 4096.0) < 1e-7) return;
+
+    // trend over ~6 s (at the 30 Hz refresh). Each frame is normalised by the band's own power, so a kick
+    // or a loud chorus no longer drags the whole picture for seconds: every moment counts the same.
+    const double aTrend = 1.0 - std::exp (-1.0 / (30.0 * 6.0));
     for (int k = 0; k < ribbonBands; ++k)
     {
         const double f0 = 20.0 * std::pow (1000.0, (double) k / ribbonBands), f1 = 20.0 * std::pow (1000.0, (double) (k + 1) / ribbonBands);
@@ -678,8 +697,13 @@ void MidRecoverView::updateWidthSpectrum()
             re += lr * rr + li * ri;           // L . conj(R)
             im += li * rr - lr * ri;
         }
-        // long temporal integration (~2 s at the 30 Hz refresh): a calm ribbon and a reliable coherence estimate
-        const double a = 1.0 - std::exp (-1.0 / (30.0 * 2.0));
+        const double tot = pl + pr;
+        if (tot < frameTot * 1e-6) continue;   // band 60 dB under the frame: no information, keep the trend
+        pl /= tot; pr /= tot; re /= tot; im /= tot;
+        // running mean until ~6 s of material has been seen, then a 6 s exponential trend
+        auto& nk = bN[(size_t) k];
+        nk = juce::jmin (nk + 1.0, 1.0 / aTrend);
+        const double a = 1.0 / nk;
         bPL[(size_t) k] += (pl - bPL[(size_t) k]) * a; bPR[(size_t) k] += (pr - bPR[(size_t) k]) * a;
         bRe[(size_t) k] += (re - bRe[(size_t) k]) * a; bIm[(size_t) k] += (im - bIm[(size_t) k]) * a;
     }
@@ -822,7 +846,7 @@ void MidRecoverView::drawAnalysis (juce::Graphics& g)
     }
 
     // ---- width per frequency
-    caption (g, widthArea.withY (widthArea.getY() - 20).withHeight (14), fr ("STÉRÉO / FRÉQUENCE"), 132);
+    caption (g, widthArea.withY (widthArea.getY() - 20).withHeight (14), fr ("STÉRÉO — TENDANCE 6 S"), 158);
     drawWidthSpectrum (g);
 
     // ---- correlation history (5 s)

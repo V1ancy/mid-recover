@@ -53,7 +53,7 @@ S.append(Spacer(1, 70 * mm))
 S.append(Paragraph("DVIANCE", ParagraphStyle("c1", fontName="BodyB", fontSize=34, leading=40, textColor=INK)))
 S.append(Paragraph("MID RECOVER", ParagraphStyle("c2", fontName="BodyB", fontSize=34, leading=42, textColor=ACCENT)))
 S.append(Spacer(1, 8))
-S.append(Paragraph("Manuel d'utilisation — version 2.0.0", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
+S.append(Paragraph("Manuel d'utilisation — version 2.0.1", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
 S.append(Spacer(1, 18))
 S.append(Paragraph("Restauration du mid, compatibilité mono et phantom center, en trois bandes.<br/>"
                    "VST3 (Windows, macOS) et AU (macOS).",
@@ -273,9 +273,11 @@ P("<b>Ruban stéréo par fréquence.</b> Sous le vectorscope, un ruban parcourt 
   "quand il penche à droite (R). Sa <b>couleur</b> indique la phase : crème quand tout va bien, rouge quand le contenu "
   "est en opposition de phase et s'annulera en mono. Les crossovers sont indiqués en pointillés ambre. Un grave qui "
   "s'épaissit ou rougit est le signe typique d'un bas trop large, à resserrer avec Width sur la bande grave. Comme "
-  "tout affichage, il guide l'écoute sans la remplacer : vérifiez toujours en Mono check. Le ruban intègre le "
-  "signal sur environ deux secondes et lisse les fréquences voisines : il montre la tendance, pas chaque transitoire, "
-  "et met donc un instant à réagir après un changement de réglage.")
+  "tout affichage, il guide l'écoute sans la remplacer : vérifiez toujours en Mono check. Le ruban montre la "
+  "<b>tendance sur environ six secondes</b>, en lissant les fréquences voisines. Chaque instant y compte autant, "
+  "quel que soit son niveau : un kick ou un refrain plus fort ne fait plus basculer tout l'affichage. Les silences "
+  "et l'arrêt du transport ne sont pas comptés, donc le dernier état reste affiché. Quand vous touchez un réglage, la "
+  "mémoire se raccourcit à une demi-seconde pour montrer tout de suite l'effet, puis s'allonge d'elle-même.")
 P("<b>Historique de corrélation.</b> Sous le ruban, la courbe retrace la corrélation globale de sortie sur les "
   "cinq dernières secondes, avec la tolérance du Mono Guard en ambre. Elle distingue un problème ponctuel, comme un "
   "effet sur quelques notes que Guard suffit à traiter, d'un problème permanent, qu'il vaut mieux corriger avec Width "
@@ -325,7 +327,7 @@ P("<b>Quelle version ai-je ?</b> Le numéro est affiché à côté du nom du plu
   "chaque mise à jour, ce qui permet aussi à votre DAW de détecter la nouvelle version.")
 P("<b>Le plugin accepte-t-il le mono ?</b> Non, il est conçu pour une entrée et une sortie stéréo.")
 S.append(Spacer(1, 16))
-P("Mid Recover 2.0.0 — DVIANCE, Bruxelles.", small)
+P("Mid Recover 2.0.1 — DVIANCE, Bruxelles.", small)
 
 
 # ------------------------------------------------------------------ page decoration

@@ -73,7 +73,10 @@ private:
     std::vector<float> fftL = std::vector<float> (8192), fftR = std::vector<float> (8192), fftWin = std::vector<float> (4096);
     static constexpr int ribbonBands = 72;
     std::vector<double> bPL = std::vector<double> (ribbonBands, 0.0), bPR = std::vector<double> (ribbonBands, 0.0),
-                        bRe = std::vector<double> (ribbonBands, 0.0), bIm = std::vector<double> (ribbonBands, 0.0);
+                        bRe = std::vector<double> (ribbonBands, 0.0), bIm = std::vector<double> (ribbonBands, 0.0),
+                        bN = std::vector<double> (ribbonBands, 0.0);   // frames integrated so far (fast first fill)
+    int lastScopeWrite = -1;
+    double lastParamSig = 0;
     void updateWidthSpectrum();
     void drawWidthSpectrum (juce::Graphics&);
     juce::ToggleButton singleBtn { "Single band" };
