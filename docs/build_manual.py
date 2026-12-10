@@ -123,12 +123,12 @@ P("<b>Recover</b> va de 0 à 200 %. Jusqu'à 100 %, il décide du sort du Side r
   "de filtrage. Recover est intelligent : il ne récupère que la part du Side qui s'annulerait réellement en mono. Une "
   "source simplement pannée sur un côté ne prend donc pas de niveau quand vous la rétrécissez ; une source en "
   "opposition de phase, elle, retrouve tout son niveau.")
-P("En Linear phase, ce qui est replié au centre subit une rotation exacte de 90° : l'image reste parfaitement "
-  "symétrique, quelle que soit la largeur, et la récupération reste complète jusqu'à 25 Hz environ (−0,7 dB à 20 Hz). "
-  "En Zero latency, faute de latence, cette rotation n'est pas possible et le plugin utilise un décorrélateur. Sur des "
-  "sons tenus et une largeur intermédiaire (Width entre 10 et 90 % avec Recover), certaines notes peuvent alors se "
-  "décaler à gauche ou à droite. Pour ce type de réglage sur des pads ou des accords, préférez le mode Linear phase. "
-  "À Width 0 % ou 100 %, le problème ne se pose pas.", note)
+P("Ce qui est replié au centre subit une rotation de 90° : l'image reste symétrique, quelle que soit la largeur. "
+  "En Linear phase, la rotation est exacte et la récupération reste complète jusqu'à 25 Hz environ (−0,7 dB à 20 Hz). "
+  "En Zero latency, elle est obtenue sans latence par une paire de filtres passe-tout (précision de l'ordre de 1,5°, "
+  "écart gauche/droite inférieur à 0,2 dB de 40 Hz à 15 kHz). Le signal passe alors lui aussi par un passe-tout, identique "
+  "à gauche et à droite : l'image n'en est pas modifiée. Ce chemin ne s'active que lorsqu'un réglage quitte le neutre, "
+  "avec un fondu de 30 ms ; au neutre, la sortie reste identique au bit près.", note)
 P("Au-delà de 100 %, Recover renforce en mono ce qui s'y annule, même avec Width à 100 % : un pad très large ou une "
   "réverbération qui disparaît sur une enceinte mono redevient présent. À 200 %, ce contenu est restitué en mono à son "
   "niveau stéréo d'origine, et jusqu'à +6 dB au-dessus si la bande est aussi rétrécie. En stéréo, on ajoute au centre "
