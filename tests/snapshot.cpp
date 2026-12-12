@@ -23,6 +23,44 @@ int main (int argc, char** argv)
             buf.setSample (0, i, a + 0.3f * b); buf.setSample (1, i, -a + 0.3f * b); }
         p->processBlock (buf, midi);
     }
+    if (argc > 2 && juce::String (argv[2]) == "music")
+    {
+        // busy mix stand-in: 24 band-limited sources, random pan / width, switching on and off every 250 ms
+        struct BP { double b0, b2, a1, a2, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+            BP (double f, double q, double sr) { double w = 2 * juce::MathConstants<double>::pi * f / sr, al = std::sin (w) / (2 * q), a0 = 1 + al;
+                b0 = al / a0; b2 = -al / a0; a1 = -2 * std::cos (w) / a0; a2 = (1 - al) / a0; }
+            double operator() (double x) { double y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; } };
+        juce::Random r2 (7);
+        std::vector<BP> fa, fb; std::vector<double> pan, wid, on;
+        for (int k = 0; k < 24; ++k) { const double f = 40.0 * std::pow (400.0, r2.nextDouble()); fa.emplace_back (f, 2.0, 48000.0); fb.emplace_back (f, 2.0, 48000.0);
+            pan.push_back (r2.nextDouble() * 1.4 - 0.7); wid.push_back (r2.nextDouble() * 0.8); on.push_back (1); }
+        auto block = [&] (int blk)
+        {
+            if (blk % 23 == 0) for (auto& o : on) o = r2.nextDouble() < 0.6 ? 1.0 : 0.0;
+            for (int i = 0; i < 512; ++i)
+            {
+                double l = 0, r = 0;
+                for (int k = 0; k < 24; ++k)
+                {
+                    if (on[(size_t) k] == 0) { fa[(size_t) k] (0); fb[(size_t) k] (0); continue; }
+                    const double a = fa[(size_t) k] (rnd.nextFloat() - 0.5), b = fb[(size_t) k] (rnd.nextFloat() - 0.5) * wid[(size_t) k];
+                    l += (a + b) * (1 + pan[(size_t) k]); r += (a - b) * (1 - pan[(size_t) k]);
+                }
+                buf.setSample (0, i, (float) (0.6 * l)); buf.setSample (1, i, (float) (0.6 * r));
+            }
+            p->processBlock (buf, midi);
+        };
+        for (int blk = 0; blk < 300; ++blk) block (blk);
+        std::unique_ptr<juce::AudioProcessorEditor> ed3 (p->createEditor());
+        auto& v3 = static_cast<MidRecoverEditor*> (ed3.get())->view;
+        for (int k = 0; k < 600; ++k) { block (300 + k); if (k % 3 == 0) v3.timerCallback(); }
+        juce::Image img (juce::Image::ARGB, v3.getWidth(), v3.getHeight(), true);
+        { juce::Graphics g (img); v3.paintEntireComponent (g, true); }
+        juce::File out (argv[1]); out.deleteFile();
+        juce::FileOutputStream os (out); juce::PNGImageFormat().writeImageToStream (img, os);
+        ed3.reset(); p.reset();
+        return 0;
+    }
     if (argc > 2 && juce::String (argv[2]) == "ribbon")
     {
         // controlled scene: mono low (centre), left-panned mids, decorrelated ~2 kHz, anti-phase highs

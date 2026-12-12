@@ -738,42 +738,40 @@ void MidRecoverView::drawWidthSpectrum (juce::Graphics& g)
         }
     }
 
-    // one continuous ribbon: per-band centre / half-thickness / phase, smoothed across neighbouring
-    // frequencies, then drawn as smooth curves
+    // one continuous ribbon showing the overall tendency across the spectrum, not band-by-band detail.
+    // For each display point the band trends are pooled over about one octave either side (Gaussian on
+    // log frequency) BEFORE pan / coherence / phase are derived: local fluctuations average out instead of
+    // being drawn. Small pan offsets are treated as centred, so a healthy mix gives a calm, straight ribbon.
+    constexpr int points = 25;
+    constexpr double sigmaOct = 1.0;
+    const double bandsPerOct = ribbonBands / (std::log2 (1000.0));
     std::vector<float> xs, cs, ts, phs;
-    for (int k = 0; k < ribbonBands; ++k)
+    for (int q = 0; q < points; ++q)
     {
-        const double pl = bPL[(size_t) k], pr = bPR[(size_t) k], tot = pl + pr;
-        float c = y0, t = 0.6f, ph = 1.0f;
-        if (tot > 1e-10)
+        const double kc = (ribbonBands - 1) * (double) q / (points - 1);
+        double pl = 0, pr = 0, re = 0, im = 0, wsum = 0;
+        for (int k = 0; k < ribbonBands; ++k)
         {
-            const double cross = std::sqrt (bRe[(size_t) k] * bRe[(size_t) k] + bIm[(size_t) k] * bIm[(size_t) k]);
-            const double coh = (pl > 0 && pr > 0) ? juce::jlimit (0.0, 1.0, cross * cross / (pl * pr)) : 1.0;
-            const float pan = (float) ((pl - pr) / tot);                       // +1 left ... -1 right
-            c = y0 - pan * half * 0.5f;
-            t = juce::jmax (0.6f, (float) std::sqrt (1.0 - coh) * half * 0.48f);
-            ph = (float) (2.0 * bRe[(size_t) k] / tot);                       // correlation: 1 in phase, -1 opposed
+            if (bPL[(size_t) k] + bPR[(size_t) k] <= 1e-10) continue;
+            const double d = (k - kc) / (sigmaOct * bandsPerOct), wk = std::exp (-0.5 * d * d);
+            pl += wk * bPL[(size_t) k]; pr += wk * bPR[(size_t) k]; re += wk * bRe[(size_t) k]; im += wk * bIm[(size_t) k]; wsum += wk;
         }
-        xs.push_back (in.getX() + in.getWidth() * ((float) k + 0.5f) / (float) ribbonBands);
+        const double tot = pl + pr;
+        float c = y0, t = 0.6f, ph = 1.0f;
+        if (wsum > 1e-6 && tot > 1e-10)
+        {
+            const double cross2 = re * re + im * im;
+            const double coh = (pl > 0 && pr > 0) ? juce::jlimit (0.0, 1.0, cross2 / (pl * pr)) : 1.0;
+            double pan = (pl - pr) / tot;                                        // +1 left ... -1 right
+            const double dead = 0.1;                                             // ~ +-0.9 dB: centred
+            pan = pan > 0 ? juce::jmax (0.0, pan - dead) / (1 - dead) : -juce::jmax (0.0, -pan - dead) / (1 - dead);
+            c = y0 - (float) pan * half * 0.5f;
+            t = juce::jmax (0.6f, (float) std::sqrt (1.0 - coh) * half * 0.48f);
+            ph = (float) (2.0 * re / tot);                                      // correlation: 1 in phase, -1 opposed
+        }
+        xs.push_back (in.getX() + in.getWidth() * (float) ((kc + 0.5) / ribbonBands));
         cs.push_back (c); ts.push_back (t); phs.push_back (ph);
     }
-    auto smooth = [] (std::vector<float>& v)
-    {
-        static const float kern[5] = { 1.0f, 2.0f, 3.0f, 2.0f, 1.0f };
-        std::vector<float> o (v.size());
-        for (int i = 0; i < (int) v.size(); ++i)
-        {
-            float sum = 0, wsum = 0;
-            for (int j = -2; j <= 2; ++j)
-            {
-                const int n = juce::jlimit (0, (int) v.size() - 1, i + j);
-                sum += v[(size_t) n] * kern[j + 2]; wsum += kern[j + 2];
-            }
-            o[(size_t) i] = sum / wsum;
-        }
-        v = o;
-    };
-    for (int pass = 0; pass < 2; ++pass) { smooth (cs); smooth (ts); smooth (phs); }
 
     std::vector<float> top (xs.size()), bot (xs.size());
     for (size_t i = 0; i < xs.size(); ++i) { top[i] = cs[i] - ts[i]; bot[i] = cs[i] + ts[i]; }
