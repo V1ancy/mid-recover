@@ -6,7 +6,6 @@ using ui::fr; using ui::num;
 
 const char* bandId[3] = { "low", "mid", "high" };
 const char* bandTitle[3] = { "low", "mid", "high" };
-const char* bandFr[3] = { "Grave", "Médium", "Aigu" };
 
 const juce::Colour warn (0xffc22f2f);   // out of phase
 
@@ -105,7 +104,7 @@ MidRecoverView::MidRecoverView (MidRecoverProcessor& p)
     addAndMakeVisible (gainMatchBtn);
     gainMatchAtt = std::make_unique<ButtonAtt> (proc.apvts, "gainmatch", gainMatchBtn);
 
-    tipsBtn.setTooltip (fr ("Affiche les info-bulles et le panneau de diagnostic."));
+    tipsBtn.setTooltip (fr ("Affiche les info-bulles."));
     addAndMakeVisible (tipsBtn);
     tipsAtt = std::make_unique<ButtonAtt> (proc.apvts, "tips", tipsBtn);
 
@@ -324,7 +323,6 @@ void MidRecoverView::timerCallback()
     if (! tips && tooltipWindow != nullptr) tooltipWindow.reset();
 
     repaint (analysisPanel);
-    repaint (tipsArea);
     for (int b = 0; b < 3; ++b) repaint (bandPanel (b).withWidth (56));
     repaint (gainMatchTrack.getRight(), gainMatchTrack.getY(), 80, 30);
     const double state = param ("single") + 2.0 * param ("mode") + 10.0 * param ("thr");      // settings the static part depends on
@@ -405,80 +403,6 @@ void MidRecoverView::drawMeter (juce::Graphics& g, int b)
     ui::text (g, "in " + num (meterIn[b], 2), { cx - 26, bar.getBottom() + 23, 52, 16 }, 12.0f, 1, centred);
 }
 
-void MidRecoverView::drawTips (juce::Graphics& g, juce::Rectangle<int> r)
-{
-    ui::drawPanel (g, r);
-    r = r.reduced (18, 11);
-    const juce::Colour textCol = ui::ink, dim = ui::ink, amber = ui::deep;
-
-    if (param ("tips") < 0.5f)
-    {
-        g.setColour (dim);
-        g.setFont (ui::font (13.0f, 1));
-        g.drawText (fr ("Diagnostic masqué : active tips pour l'afficher."), r, juce::Justification::centredLeft);
-        return;
-    }
-
-    auto line = [&] (const juce::String& s, juce::Colour c)
-    {
-        g.setColour (c);
-        g.setFont (ui::font (13.0f, c == amber || c == warn ? 2 : 1));
-        g.drawFittedText (s, r.removeFromTop (21), juce::Justification::centredLeft, 1, 0.9f);   // shrinks slightly rather than cutting
-    };
-
-    const bool single = param ("single") > 0.5f;
-    int db = single ? 1 : 0;
-    if (! single) for (int b = 1; b < 3; ++b) if (meterIn[b] < meterIn[db]) db = b;
-    const float ci = meterIn[db];
-    const float thr = param ("thr");
-    const juce::String ciTxt = num (ci, 2);
-    const juce::String dName = single ? fr ("Spectre complet") : fr (bandFr[db]);
-
-    if (param ("bypass") > 0.5f)
-        line (fr ("BYPASS : tu écoutes le signal d'origine (latence compensée). Désactive Bypass pour réentendre le traitement."), warn);
-    else if ((int) param ("solo") > 0 && ! single)
-        line (fr ("SOLO ") + fr (bandFr[(int) param ("solo") - 1]) + fr (" : seule cette bande est écoutée, traitée, sans le phantom center."), amber);
-    else
-    line (single ? fr ("Diagnostic en bande unique — survole un réglage pour son aide.") : fr ("Diagnostic de la bande la moins compatible mono — survole un réglage pour son aide."), amber);
-    if (ci < 0)
-        line (dName + fr (" : corrélation négative (") + ciTxt + fr ("), contenu en opposition de phase. Essaie Width 30-60 % avec Recover 100 %, ou coche Guard."), textCol);
-    else if (ci < thr)
-        line (dName + fr (" : corrélation faible (") + ciTxt + fr ("), risque de perte en mono. Coche Guard (tolérance Équilibré), ou Width 70-90 %."), textCol);
-    else if (! single && meterIn[0] < 0.9f)
-        line (fr ("Grave encore large (") + num (meterIn[0], 2) + fr (") : un grave mono (Width 0-20 %) rend le bas plus solide et compatible vinyle."), textCol);
-    else
-        line (fr ("Toutes les bandes sont compatibles mono, rien à corriger."), textCol);
-
-    {
-        int gb = -1; bool anyGuard = false;
-        for (int b = 0; b < 3; ++b)
-            if ((! single || b == 1) && param (juce::String ("auto_") + bandId[b]) > 0.5f)
-            {
-                anyGuard = true;
-                if (gb < 0 || meterAuto[b] > meterAuto[gb]) gb = b;
-            }
-        const juce::Colour gc = ui::ink;
-        if (gb >= 0 && meterAuto[gb] > 0.01f)
-            line ((single ? fr ("Spectre complet") : fr (bandFr[gb])) + fr (" : Guard rétrécit de ") + juce::String (juce::roundToInt (meterAuto[gb] * 100))
-                  + fr (" % pour tenir la tolérance « ") + toleranceName() + fr (" »."), gc);
-        else if (anyGuard)
-            line (fr ("Mono Guard actif (tolérance « ") + toleranceName() + fr (" ») : rien à corriger pour l'instant."), gc);
-        else
-            line (fr ("Mono Guard : coche Guard sur une bande pour la protéger. Fais glisser le trait d'un vumètre pour la tolérance."), gc);
-    }
-
-    const bool linear = param ("mode") > 0.5f;
-    const bool phantomUsed = param ("phantom_mid") != 0 || param ("phantom_high") != 0 || (int) param ("monitor") == 3;
-    if (! linear && phantomUsed)
-        line (fr ("Phantom center : actif uniquement en mode phase linéaire."), ui::ink);
-    else
-        line (fr ("Phantom center : vérifie l'extraction en écoute > phantom. En mastering, 0,3 à 1,5 dB suffisent."), ui::ink);
-
-    line (linear ? fr ("Phase linéaire : latence ") + num ((float) (1000.0 * proc.engine.latency() / proc.currentSampleRate), 1)
-                       + fr (" ms compensée par le DAW, léger pré-écho possible sur les transitoires.")
-                 : fr ("Zéro latence : sortie identique au bit près quand tous les réglages sont au neutre."), dim);
-}
-
 void MidRecoverView::paint (juce::Graphics& g)
 {
     ui::drawBackground (g, getLocalBounds().toFloat());
@@ -521,7 +445,6 @@ void MidRecoverView::paint (juce::Graphics& g)
         ui::text (g, num (gainMatchDb, 1, true) + " dB", { (float) gainMatchTrack.getRight() + 8, (float) gainMatchTrack.getY(), 70, 30 }, 14.0f, 2);
 
     drawAnalysis (g);
-    drawTips (g, tipsArea);
 }
 
 void MidRecoverView::updateWidthSpectrum()
@@ -714,13 +637,13 @@ void MidRecoverView::drawAnalysis (juce::Graphics& g)
     }
 
     // ---- width per frequency
-    ui::text (g, fr ("stéréo par fréquence, tendance 6 s"), { x0, 410, wd, 20 }, 14.0f, 2);
+    ui::text (g, fr ("stéréo par fréquence, tendance 6 s"), { x0, 339, wd, 20 }, 14.0f, 2);
     drawWidthSpectrum (g);
 
     // ---- correlation history (5 s)
     const auto h = historyArea.toFloat();
-    ui::text (g, fr ("corrélation, 5 s"), { x0, 558, 180, 20 }, 14.0f, 2);
-    ui::text (g, num (corrNow, 2), { x0, 552, wd, 28 }, 22.0f, 2, juce::Justification::centredRight, corrNow < 0 ? warn : ui::deep);
+    ui::text (g, fr ("corrélation, 5 s"), { x0, 463, 180, 20 }, 14.0f, 2);
+    ui::text (g, num (corrNow, 2), { x0, 457, wd, 28 }, 22.0f, 2, juce::Justification::centredRight, corrNow < 0 ? warn : ui::deep);
     g.setColour (ui::off.withMultipliedAlpha (0.8f));
     g.fillRoundedRectangle (h, 10.0f);
     auto yOf = [&] (float v) { return h.getY() + 6.0f + (1.0f - juce::jlimit (-1.0f, 1.0f, v)) * 0.5f * (h.getHeight() - 12.0f); };
@@ -740,5 +663,4 @@ void MidRecoverView::drawAnalysis (juce::Graphics& g)
         g.setColour (v1 < 0 ? warn : ui::deep);
         g.drawLine (xa, yOf (v0), xb, yOf (v1), 2.0f);
     }
-    ui::text (g, fr ("ce que tu entends, en stéréo"), { x0, 690, wd, 18 }, 12.0f);
 }

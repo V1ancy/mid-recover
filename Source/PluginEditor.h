@@ -10,7 +10,7 @@ class MidRecoverView : public juce::Component, private juce::Timer
 {
 public:
     explicit MidRecoverView (MidRecoverProcessor&);
-    static constexpr int baseW = 1160, baseH = 740;
+    static constexpr int baseW = 1160, baseH = 600;
     ~MidRecoverView() override;
 
     void paint (juce::Graphics&) override;
@@ -42,7 +42,6 @@ private:
     void setupKnob (Knob&, const juce::String& paramId, const juce::String& title, const juce::String& tip);
     void drawMeter (juce::Graphics&, int band);
     juce::String bandRange (int band) const;
-    void drawTips (juce::Graphics&, juce::Rectangle<int>);
     void drawAnalysis (juce::Graphics&);
     float param (const juce::String& id) const;
 
@@ -66,8 +65,8 @@ private:
     float scopeScale = 0.1f, corrNow = 1;
     std::vector<float> corrHistory = std::vector<float> (150, 1.0f);
     int corrPos = 0;
-    const juce::Rectangle<int> analysisPanel { 812, 128, 328, 592 }, widthArea { 830, 434, 292, 96 }, historyArea { 830, 584, 292, 100 }, tipsArea { 20, 592, 782, 128 };
-    const juce::Rectangle<float> scopeArea { 860, 164, 232, 232 };
+    const juce::Rectangle<int> analysisPanel { 812, 128, 328, 452 }, widthArea { 830, 362, 292, 78 }, historyArea { 830, 488, 292, 78 };
+    const juce::Rectangle<float> scopeArea { 890, 160, 172, 172 };
     // stereo ribbon per frequency (GUI thread, from the scope buffer): pan, coherence and phase per band
     juce::dsp::FFT widthFft { 12 };
     std::vector<float> fftL = std::vector<float> (8192), fftR = std::vector<float> (8192), fftWin = std::vector<float> (4096);
