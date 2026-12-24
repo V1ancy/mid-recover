@@ -2,20 +2,33 @@
 
 namespace
 {
-juce::String fr (const char* s) { return juce::String::fromUTF8 (s); }
+using ui::fr; using ui::num;
 
 const char* bandId[3] = { "low", "mid", "high" };
-const char* bandTitle[3] = { "LOW", "MID", "HIGH" };
+const char* bandTitle[3] = { "low", "mid", "high" };
 const char* bandFr[3] = { "Grave", "Médium", "Aigu" };
 
-// faceplate / display palette (see Look.h)
-const juce::Colour bg = ui::face, textCol = ui::ink, dim = ui::sub, warn = ui::warn, amber = ui::amber;
+const juce::Colour warn (0xffc22f2f);   // out of phase
 
 constexpr int W = MidRecoverView::baseW, H = MidRecoverView::baseH;
 const float tolValue[3] = { 0.3f, 0.0f, -0.3f };
-const char* tolName[3] = { "Strict", "Équilibré", "Large" };
+const char* tolName[3] = { "strict", "équilibré", "large" };
 
-juce::String hzText (float f) { return f >= 1000.0f ? juce::String (f / 1000.0f, 1).replaceCharacter ('.', ',') + " kHz" : juce::String (juce::roundToInt (f)) + " Hz"; }
+juce::String hzText (float f) { return f >= 1000.0f ? num (f / 1000.0f, f < 10000.0f ? 2 : 1) + " kHz" : num (f, 0) + " Hz"; }
+
+// what is shown under a knob, and what can be typed there
+juce::String valueText (const juce::String& id, float v)
+{
+    if (id == "f1" || id == "f2") return hzText (v);
+    if (id == "out") return num (v, 1, true) + " dB";
+    if (id.startsWith ("phantom")) return num (v, 2, true) + " dB";
+    return num (v, 0) + " %";
+}
+double parseValue (const juce::String& t)
+{
+    const double v = t.replace (fr ("\xe2\x88\x92"), "-").replaceCharacter (',', '.').retainCharacters ("+-.0123456789").getDoubleValue();
+    return t.containsIgnoreCase ("k") ? v * 1000.0 : v;
+}
 }
 
 MidRecoverView::MidRecoverView (MidRecoverProcessor& p)
@@ -25,11 +38,11 @@ MidRecoverView::MidRecoverView (MidRecoverProcessor& p)
     for (int i = 0; i < 4096; ++i) fftWin[(size_t) i] = 0.5f - 0.5f * std::cos (2.0f * juce::MathConstants<float>::pi * (float) i / 4096.0f);
 
     const char* knobId[3] = { "width", "recover", "phantom" };
-    const char* knobTitle[3] = { "Width", "Recover", "Phantom" };
+    const char* knobTitle[3] = { "width", "recover", "phantom" };
     const char* knobTip[3] = {
         "Largeur de la bande. Sous 100 %, le Side est réduit ; au-dessus (jusqu'à 200 %), la bande est élargie. Pour élargir sans perdre en mono, monte aussi Recover au-delà de 100 % ou coche Guard.",
-        "Jusqu'à 100 % : replie dans le Mid le Side retiré par Width ou Guard, pour un mono exact. Au-delà (jusqu'à 200 %) : renforce en mono ce qui s'y annule, même à Width 100 %. En Linear phase, au-delà de 100 %, ce que tu rétrécis garde aussi son poids stéréo (logique puissance) : à 200 %, une source pannée ramenée au centre ne perd plus ses 3 dB.",
-        "Gain du centre fantôme : ne touche que ce qui arrive au même niveau et en phase des deux côtés (voix, snare, attaques). Le grave sous la coupure Low/Mid est exclu. Actif en mode Linear phase. Mastering : 0,3 à 1,5 dB."
+        "Jusqu'à 100 % : replie dans le Mid le Side retiré par Width ou Guard, pour un mono exact. Au-delà (jusqu'à 200 %) : renforce en mono ce qui s'y annule, même à Width 100 %. En phase linéaire, au-delà de 100 %, ce que tu rétrécis garde aussi son poids stéréo (logique puissance) : à 200 %, une source pannée ramenée au centre ne perd plus ses 3 dB.",
+        "Gain du centre fantôme : ne touche que ce qui arrive au même niveau et en phase des deux côtés (voix, snare, attaques). Le grave sous la coupure Low/Mid est exclu. Actif en mode phase linéaire. Mastering : 0,3 à 1,5 dB."
     };
 
     for (int b = 0; b < 3; ++b)
@@ -38,15 +51,15 @@ MidRecoverView::MidRecoverView (MidRecoverProcessor& p)
             if (b > 0 || k != 2)   // no phantom centre on the low band
                 setupKnob (bandKnobs[b][k], juce::String (knobId[k]) + "_" + bandId[b], knobTitle[k], fr (knobTip[k]));
 
-        autoBtn[b].setButtonText ("Guard");
-        autoBtn[b].setTooltip (fr ("Mono Guard : protège la bande contre les pertes en mono. Si sa compatibilité passe sous la tolérance (trait ambre), elle est rétrécie et repliée dans le centre automatiquement."));
+        autoBtn[b].setButtonText ("guard");
+        autoBtn[b].setTooltip (fr ("Mono Guard : protège la bande contre les pertes en mono. Si sa compatibilité passe sous la tolérance (trait), elle est rétrécie et repliée dans le centre automatiquement."));
         addAndMakeVisible (autoBtn[b]);
         autoAtt[b] = std::make_unique<ButtonAtt> (proc.apvts, juce::String ("auto_") + bandId[b], autoBtn[b]);
     }
 
-    setupKnob (globalKnobs[0], "f1", "Low/Mid", fr ("Fréquence de séparation grave / médium."));
-    setupKnob (globalKnobs[1], "f2", "Mid/High", fr ("Fréquence de séparation médium / aigu."));
-    setupKnob (globalKnobs[2], "out", "Output", fr ("Gain de sortie."));
+    setupKnob (globalKnobs[0], "f1", "low / mid", fr ("Fréquence de séparation grave / médium."));
+    setupKnob (globalKnobs[1], "f2", "mid / high", fr ("Fréquence de séparation médium / aigu."));
+    setupKnob (globalKnobs[2], "out", "sortie", fr ("Gain de sortie."));
 
     const char* tolTip[3] = {
         "Strict : protège tôt et garde une image serrée (radio, club, vinyle).",
@@ -55,22 +68,36 @@ MidRecoverView::MidRecoverView (MidRecoverProcessor& p)
     for (int i = 0; i < 3; ++i)
     {
         tolBtn[i].setButtonText (fr (tolName[i]));
-        tolBtn[i].setTooltip (fr (tolTip[i]) + fr (" Réglage fin : fais glisser le trait ambre d'un vumètre."));
+        tolBtn[i].setTooltip (fr (tolTip[i]) + fr (" Réglage fin : fais glisser le trait d'un vumètre."));
         tolBtn[i].onClick = [this, i] { setParam ("thr", tolValue[i]); };
         addAndMakeVisible (tolBtn[i]);
     }
 
-    modeBox.addItemList ({ "Zero latency", "Linear phase" }, 1);
-    modeBox.setTooltip (fr ("Zero latency : aucun retard, transparent au neutre. Linear phase : crossover FIR sans rotation de phase et phantom center, latence compensée par le DAW."));
-    addAndMakeVisible (modeBox);
-    modeAtt = std::make_unique<ComboAtt> (proc.apvts, "mode", modeBox);
+    for (int b = 0; b < 3; ++b) for (auto& k : bandKnobs[b]) k.slider.getProperties().set ("bi", true);
+    globalKnobs[2].slider.getProperties().set ("bi", true);
 
-    monitorBox.addItemList ({ "Stereo", "Mono check", "Recovered only", "Phantom center only" }, 1);
-    monitorBox.setTooltip (fr ("Mono check : somme mono. Recovered only : n'écoute que ce que Recover réinjecte. Phantom center only : écoute le centre extrait (mode Linear phase)."));
-    addAndMakeVisible (monitorBox);
-    monitorAtt = std::make_unique<ComboAtt> (proc.apvts, "monitor", monitorBox);
+    const char* modeName[2] = { "zéro latence", "phase linéaire" };
+    const char* modeTip[2] = { "Zéro latence : aucun retard, transparent au neutre.",
+                               "Phase linéaire : crossover FIR sans rotation de phase et phantom center, latence compensée par le DAW." };
+    for (int i = 0; i < 2; ++i)
+    {
+        modeBtn[i].setButtonText (fr (modeName[i]));
+        modeBtn[i].setTooltip (fr (modeTip[i]));
+        modeBtn[i].onClick = [this, i] { setParam ("mode", (float) i); };
+        addAndMakeVisible (modeBtn[i]);
+    }
+    const char* monName[4] = { "stéréo", "mono", "récupéré", "phantom" };
+    const char* monTip[4] = { "Écoute normale, en stéréo.", "Somme mono, pour vérifier la compatibilité.",
+                              "N'écoute que ce que Recover réinjecte.", "Écoute le centre extrait (mode phase linéaire)." };
+    for (int i = 0; i < 4; ++i)
+    {
+        monitorBtn[i].setButtonText (fr (monName[i]));
+        monitorBtn[i].setTooltip (fr (monTip[i]));
+        monitorBtn[i].onClick = [this, i] { setParam ("monitor", (float) i); };
+        addAndMakeVisible (monitorBtn[i]);
+    }
 
-    singleBtn.setTooltip (fr ("Single band : désactive le multibande. Seule la bande centrale reste active et traite tout le spectre ; les bandes grave et aigu et les crossovers sont grisés."));
+    singleBtn.setTooltip (fr ("Bande unique : désactive le multibande. Seule la bande centrale reste active et traite tout le spectre ; les bandes grave et aigu et les crossovers sont grisés."));
     addAndMakeVisible (singleBtn);
     singleAtt = std::make_unique<ButtonAtt> (proc.apvts, "single", singleBtn);
 
@@ -94,7 +121,7 @@ MidRecoverView::MidRecoverView (MidRecoverProcessor& p)
     };
     addAndMakeVisible (presetBox);
 
-    auto styleToggle = [this] (juce::TextButton& b, juce::Colour on, juce::Colour textOn = ui::dispInk)
+    auto styleToggle = [this] (juce::TextButton& b, juce::Colour on, juce::Colour textOn = juce::Colours::white)
     {
         b.setColour (juce::TextButton::buttonOnColourId, on);
         b.setColour (juce::TextButton::textColourOnId, textOn);
@@ -102,30 +129,32 @@ MidRecoverView::MidRecoverView (MidRecoverProcessor& p)
     };
     for (int s = 0; s < 2; ++s)
     {
-        abBtn[s].setButtonText (s == 0 ? "A" : "B");
+        abBtn[s].setButtonText (s == 0 ? "a" : "b");
         abBtn[s].setTooltip (fr ("Comparateur A/B : deux mémoires de réglages. Clique sur l'autre lettre pour basculer ; le réglage en cours est mémorisé automatiquement."));
         abBtn[s].onClick = [this, s] { proc.selectAB (s); };
-        styleToggle (abBtn[s], ui::buttonOn);
+        styleToggle (abBtn[s], ui::charcoal);
     }
-    copyBtn.setButtonText (fr ("Copier"));
+    copyBtn.setButtonText (fr ("a → b"));
     copyBtn.setTooltip (fr ("Copie le réglage en cours dans l'autre mémoire (A vers B ou B vers A)."));
     copyBtn.onClick = [this] { proc.copyToOtherSlot(); };
-    styleToggle (copyBtn, ui::buttonOn);
+    styleToggle (copyBtn, ui::charcoal);
 
     bypassBtn.setClickingTogglesState (true);
     bypassBtn.setTooltip (fr ("Bypass : écoute le signal d'origine, latence compensée et sans clic, pour comparer. Le DAW utilise aussi ce bypass."));
-    styleToggle (bypassBtn, ui::bypassOn, juce::Colours::white);
+    styleToggle (bypassBtn, ui::deep, juce::Colours::white);
     bypassAtt = std::make_unique<ButtonAtt> (proc.apvts, "bypass", bypassBtn);
 
     for (int b = 0; b < 3; ++b)
     {
-        soloBtn[b].setButtonText ("S");
+        soloBtn[b].setButtonText ("solo");
         soloBtn[b].setTooltip (fr ("Solo : n'écoute que cette bande, traitée (sans le phantom center). Utile pour repérer où se trouve un problème de largeur et placer les crossovers."));
         soloBtn[b].onClick = [this, b] { setParam ("solo", (int) param ("solo") == b + 1 ? 0.0f : (float) (b + 1)); };
-        styleToggle (soloBtn[b], ui::soloOn, ui::ink);
+        styleToggle (soloBtn[b], ui::deep);
     }
 
+    setOpaque (true);
     setSize (W, H);
+    timerCallback();
     startTimerHz (30);
 }
 
@@ -138,15 +167,27 @@ MidRecoverView::~MidRecoverView()
 
 void MidRecoverView::setupKnob (Knob& k, const juce::String& paramId, const juce::String& title, const juce::String& tip)
 {
-    k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 70, 18);
+    k.title = title;
+    k.slider.setRotaryParameters (juce::MathConstants<float>::pi * -0.75f, juce::MathConstants<float>::pi * 0.75f, true);
     k.slider.setTooltip (tip);
     addAndMakeVisible (k.slider);
-    k.label.setText (title.toUpperCase(), juce::dontSendNotification);
-    k.label.setJustificationType (juce::Justification::centred);
-    k.label.setColour (juce::Label::textColourId, ui::sub);
-    k.label.setFont (ui::font (10.0f, 3, 0.10f));
-    addAndMakeVisible (k.label);
+    k.value.setFont (ui::font (14.0f, 2));
+    k.value.setJustificationType (juce::Justification::centred);
+    k.value.setEditable (false, true, false);
+    k.value.setTooltip (tip);
+    addAndMakeVisible (k.value);
+
+    auto show = [&k, paramId] { k.value.setText (valueText (paramId, (float) k.slider.getValue()), juce::dontSendNotification); };
+    k.slider.onValueChange = [this, show] { show(); repaint(); };
+    k.value.onTextChange = [&k, show]
+    {
+        if (k.value.getText().containsAnyOf ("0123456789")) k.slider.setValue (parseValue (k.value.getText()), juce::sendNotificationSync);
+        show();
+    };
     k.att = std::make_unique<SliderAtt> (proc.apvts, paramId, k.slider);
+    if (auto* prm = proc.apvts.getParameter (paramId))
+        k.slider.setDoubleClickReturnValue (true, prm->convertFrom0to1 (prm->getDefaultValue()));
+    show();
 }
 
 float MidRecoverView::param (const juce::String& id) const
@@ -169,14 +210,13 @@ juce::String MidRecoverView::toleranceName() const
     const float t = param ("thr");
     for (int i = 0; i < 3; ++i)
         if (std::abs (t - tolValue[i]) < 0.005f) return fr (tolName[i]);
-    return fr ("Perso");
+    return "perso";
 }
 
 juce::Rectangle<float> MidRecoverView::barFor (int b) const
 {
-    auto area = meterArea[b];
-    area.removeFromBottom (44);
-    return area.withSizeKeepingCentre (26.0f, area.getHeight() - 8.0f);
+    const auto p = bandPanel (b).toFloat();
+    return { p.getX() + 16.0f, p.getY() + 70.0f, 14.0f, 196.0f };
 }
 
 void MidRecoverView::setThrFromY (float y, int b)
@@ -255,23 +295,25 @@ void MidRecoverView::timerCallback()
         corrPos = (corrPos + 1) % (int) corrHistory.size();
     }
     for (int s = 0; s < 2; ++s) abBtn[s].setToggleState (proc.currentAB == s, juce::dontSendNotification);
-    copyBtn.setButtonText (proc.currentAB == 0 ? fr ("A → B") : fr ("B → A"));
+    copyBtn.setButtonText (proc.currentAB == 0 ? fr ("a → b") : fr ("b → a"));
     const int solo = (int) param ("solo");
     for (int b = 0; b < 3; ++b)
     {
         soloBtn[b].setToggleState (solo == b + 1, juce::dontSendNotification);
         soloBtn[b].setVisible (param ("single") < 0.5f);
     }
+    for (int i = 0; i < 2; ++i) modeBtn[i].setToggleState (i == (int) param ("mode"), juce::dontSendNotification);
+    for (int i = 0; i < 4; ++i) monitorBtn[i].setToggleState (i == (int) param ("monitor"), juce::dontSendNotification);
 
     const bool single = param ("single") > 0.5f;
     for (int b : { 0, 2 })
     {
-        for (auto& k : bandKnobs[b]) { k.slider.setEnabled (! single); k.label.setEnabled (! single); k.slider.setAlpha (single ? 0.25f : 1.0f); k.label.setAlpha (single ? 0.25f : 1.0f); }
+        for (auto& k : bandKnobs[b]) { k.slider.setEnabled (! single); k.value.setEnabled (! single); k.slider.setAlpha (single ? 0.25f : 1.0f); k.value.setAlpha (single ? 0.25f : 1.0f); }
         autoBtn[b].setEnabled (! single); autoBtn[b].setAlpha (single ? 0.25f : 1.0f);
     }
-    for (int k = 0; k < 2; ++k) { globalKnobs[k].slider.setEnabled (! single); globalKnobs[k].slider.setAlpha (single ? 0.25f : 1.0f); globalKnobs[k].label.setAlpha (single ? 0.25f : 1.0f); }
+    for (int k = 0; k < 2; ++k) { globalKnobs[k].slider.setEnabled (! single); globalKnobs[k].slider.setAlpha (single ? 0.25f : 1.0f); globalKnobs[k].value.setAlpha (single ? 0.25f : 1.0f); }
     const float phantomAlpha = param ("mode") > 0.5f ? 1.0f : 0.35f;
-    for (int b = 1; b < 3; ++b) { bandKnobs[b][2].slider.setAlpha (phantomAlpha); bandKnobs[b][2].label.setAlpha (phantomAlpha); }
+    for (int b = 1; b < 3; ++b) { bandKnobs[b][2].slider.setAlpha (phantomAlpha); bandKnobs[b][2].value.setAlpha (phantomAlpha); }
 
     const float thr = param ("thr");
     for (int i = 0; i < 3; ++i)
@@ -281,244 +323,106 @@ void MidRecoverView::timerCallback()
     if (tips && tooltipWindow == nullptr) tooltipWindow = std::make_unique<juce::TooltipWindow> (this, 500);
     if (! tips && tooltipWindow != nullptr) tooltipWindow.reset();
 
-    repaint();
+    repaint (analysisPanel);
+    repaint (tipsArea);
+    for (int b = 0; b < 3; ++b) repaint (bandPanel (b).withWidth (56));
+    repaint (gainMatchTrack.getRight(), gainMatchTrack.getY(), 80, 30);
+    const double state = param ("single") + 2.0 * param ("mode") + 10.0 * param ("thr");      // settings the static part depends on
+    if (state != lastState) { lastState = state; repaint(); }
 }
 
 juce::String MidRecoverView::bandRange (int b) const
 {
     const float f1 = param ("f1"), f2 = juce::jmax (param ("f2"), f1 * 2.0f);
-    if (b == 0) return fr ("sous ") + hzText (f1);
+    if (b == 0) return "< " + hzText (f1);
     if (b == 1) return hzText (f1) + fr (" – ") + hzText (f2);
-    return fr ("au-dessus de ") + hzText (f2);
+    return "> " + hzText (f2);
 }
 
 void MidRecoverView::resized()
 {
-    auto area = getLocalBounds().reduced (12, 0);
-    auto header = area.removeFromTop (48).reduced (0, 10);
-    tipsBtn.setBounds (header.removeFromRight (64));
-    header.removeFromRight (10);
-    monitorBox.setBounds (header.removeFromRight (170));
-    header.removeFromRight (10);
-    modeBox.setBounds (header.removeFromRight (130));
-    header.removeFromRight (10);
-    bypassBtn.setBounds (header.removeFromRight (80));
-    header.removeFromRight (12);
-    singleBtn.setBounds (header.removeFromRight (115));
-    header.removeFromLeft (300);
-    presetBox.setBounds (header.removeFromLeft (170));
-    header.removeFromLeft (8);
-    abBtn[0].setBounds (header.removeFromLeft (32));
-    header.removeFromLeft (3);
-    abBtn[1].setBounds (header.removeFromLeft (32));
-    header.removeFromLeft (6);
-    copyBtn.setBounds (header.removeFromLeft (64));
+    ui::placeTopBar (W, { &abBtn[0], &abBtn[1], &copyBtn }, &presetBox, { &bypassBtn, &tipsBtn });
 
-    tipsArea = area.removeFromBottom (138).withTrimmedBottom (10);
-    area.removeFromBottom (8);
+    monitorTrack = ui::placeSegment ({ &monitorBtn[0], &monitorBtn[1], &monitorBtn[2], &monitorBtn[3] }, 344, 84);
+    modeTrack    = ui::placeSegment ({ &modeBtn[0], &modeBtn[1] }, monitorTrack.getRight() + 28, 84);
+    singleTrack  = ui::placeSegment ({ &singleBtn }, modeTrack.getRight() + 28, 84);
 
-    analysisPanel = area.removeFromRight (250);
-    area.removeFromRight (10);
+    auto knob = [] (Knob& k, int cx, int cy, int R, int w)
     {
-        auto a = analysisPanel.reduced (12, 10);
-        a.removeFromTop (24);
-        scopeArea = a.removeFromTop (196).withSizeKeepingCentre (196, 196);
-        a.removeFromTop (26);
-        widthArea = a.removeFromTop (132);
-        a.removeFromTop (26);
-        historyArea = a.withTrimmedBottom (18);
-    }
-    globalPanel = area.removeFromBottom (172);
-    area.removeFromBottom (8);
-
-    // ---- band panels
-    const int gap = 10, pw = (area.getWidth() - 2 * gap) / 3;
+        k.radius = R;
+        ui::placeKnob (k.slider, cx, cy, R);
+        k.value.setBounds (ui::knobValueBox (k.slider, w));
+    };
     for (int b = 0; b < 3; ++b)
     {
-        bandPanel[b] = area.removeFromLeft (pw);
-        if (b < 2) area.removeFromLeft (gap);
-
-        auto inner = bandPanel[b].reduced (10, 8);
-        auto titleRow = inner.removeFromTop (34);
-        autoBtn[b].setBounds (titleRow.removeFromRight (66).withSizeKeepingCentre (66, 24));
-        titleRow.removeFromRight (4);
-        soloBtn[b].setBounds (titleRow.removeFromRight (26).withSizeKeepingCentre (26, 22));
-        inner.removeFromTop (4);
-
-        meterArea[b] = inner.removeFromLeft (62).toFloat();
-        inner.removeFromLeft (8);
-
-        const int rowH = inner.getHeight() / 2;
-        for (int r = 0; r < 2; ++r)
-        {
-            auto row = inner.removeFromTop (rowH);
-            bandSection[b][r] = row;
-            row.removeFromTop (16);   // section caption
-            const int kw = row.getWidth() / 2;
-            if (r == 1)   // centre row: Phantom alone, centred (nothing on the low band)
-            {
-                if (b == 0) continue;
-                row = row.withSizeKeepingCentre (kw, row.getHeight());
-            }
-            for (int k = 0; k < (r == 1 ? 1 : 2); ++k)
-            {
-                auto cell = row.removeFromLeft (kw).reduced (4, 0);
-                auto& kn = bandKnobs[b][r * 2 + k];
-                kn.label.setBounds (cell.removeFromTop (15));
-                kn.slider.setBounds (cell);
-            }
-        }
+        const auto p = bandPanel (b);
+        knob (bandKnobs[b][0], p.getX() + 104, 246, 28, 76);
+        knob (bandKnobs[b][1], p.getX() + 200, 246, 28, 76);
+        if (b > 0) knob (bandKnobs[b][2], p.getX() + 152, 374, 28, 84);
+        ui::placeSegment ({ &autoBtn[b] }, p.getRight() - 12 - ui::pillWidth (autoBtn[b]), p.getY() + 12);
+        ui::placeSegment ({ &soloBtn[b] }, autoBtn[b].getX() - 6 - ui::pillWidth (soloBtn[b]), p.getY() + 12);
     }
-
-    // ---- global panel: Crossover (2 knobs) | Mono Guard (tolerance) | Sortie (output + gain match)
-    auto g = globalPanel.reduced (14, 8);
-    g.removeFromTop (22);
-    const int unit = (g.getWidth() - 2 * gap) / 9;
-    const int span[3] = { 2, 4, 3 };
-    for (int grp = 0; grp < 3; ++grp)
-    {
-        globalGroup[grp] = g.removeFromLeft (grp == 2 ? g.getWidth() : unit * span[grp]);
-        if (grp < 2) g.removeFromLeft (gap);
-        auto cell = globalGroup[grp].withTrimmedTop (16);
-        if (grp == 0)
-        {
-            for (int k = 0; k < 2; ++k)
-            {
-                auto c = cell.removeFromLeft (unit).reduced (6, 0);
-                globalKnobs[k].label.setBounds (c.removeFromTop (15));
-                globalKnobs[k].slider.setBounds (c);
-            }
-        }
-        else if (grp == 1)
-        {
-            cell.removeFromTop (22);
-            auto row = cell.removeFromTop (34).reduced (0, 3);
-            guardRow = row;
-            row.removeFromLeft (78);
-            const int bw = row.getWidth() / 3;
-            for (int i = 0; i < 3; ++i)
-                tolBtn[i].setBounds (row.removeFromLeft (bw).reduced (2, 0));
-            cell.removeFromTop (8);
-            guardHint = cell.removeFromTop (34);
-        }
-        else
-        {
-            auto c = cell.removeFromLeft (unit).reduced (6, 0);
-            globalKnobs[2].label.setBounds (c.removeFromTop (15));
-            globalKnobs[2].slider.setBounds (c);
-            auto side = cell.reduced (10, 0);
-            side.removeFromTop (34);
-            gainMatchBtn.setBounds (side.removeFromTop (26).withWidth (130));
-            gainMatchText = side.removeFromTop (20);
-        }
-    }
-
-    for (auto& row : bandKnobs) for (auto& k : row) k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 62, 16);
-    for (auto& k : globalKnobs) k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 62, 16);
+    knob (globalKnobs[0], 74, 520, 24, 84);
+    knob (globalKnobs[1], 182, 520, 24, 84);
+    knob (globalKnobs[2], 566, 520, 24, 84);
+    tolTrack = ui::placeSegment ({ &tolBtn[0], &tolBtn[1], &tolBtn[2] }, 268, 504);
+    gainMatchTrack = ui::placeSegment ({ &gainMatchBtn }, 648, 504);
 }
 
-void MidRecoverView::drawPanel (juce::Graphics& g, juce::Rectangle<int> r, const juce::String& title, const juce::String& sub)
+// Mono compatibility of one band, +1 at the top. Bar: after treatment. White notch: what comes in. Line: Guard tolerance
+// (drag it). Thin gauge: how much Guard is narrowing.
+void MidRecoverView::drawMeter (juce::Graphics& g, int b)
 {
-    auto rf = r.toFloat();
-    g.setColour (ui::faceHi.withAlpha (0.55f));
-    g.fillRoundedRectangle (rf, 4.0f);
-    g.setColour (ui::line.withAlpha (0.75f));
-    g.drawRoundedRectangle (rf.reduced (0.5f), 4.0f, 1.0f);
-    g.setColour (juce::Colours::white.withAlpha (0.6f));
-    g.drawLine (rf.getX() + 4.0f, rf.getY() + 1.5f, rf.getRight() - 4.0f, rf.getY() + 1.5f, 1.0f);
-
-    auto t = r.reduced (14, 9);
-    g.setColour (ui::ink);
-    g.setFont (ui::font (12.0f, 3, 0.22f));
-    g.drawText (title, t.removeFromTop (16), juce::Justification::topLeft);
-    if (sub.isNotEmpty())
-    {
-        g.setColour (ui::sub);
-        g.setFont (ui::font (11.5f, 1));
-        g.drawText (sub, t.removeFromTop (16), juce::Justification::topLeft);
-    }
-}
-
-static void caption (juce::Graphics& g, juce::Rectangle<int> r, const juce::String& text, int lineFrom, int rightMargin = 0)
-{
-    g.setColour (ui::lineSoft);
-    g.drawHorizontalLine (r.getY() + 7, (float) r.getX() + (float) lineFrom, (float) (r.getRight() - rightMargin));
-    g.setColour (ui::sub);
-    g.setFont (ui::font (9.5f, 3, 0.18f));
-    g.drawText (text, r.getX(), r.getY(), lineFrom - 4, 14, juce::Justification::centredLeft);
-}
-
-void MidRecoverView::drawMeter (juce::Graphics& g, juce::Rectangle<float> r, int b)
-{
-    ui::drawDisplay (g, r);
-    auto bar = barFor (b);
-    auto nums = r.withTop (bar.getBottom() + 4.0f);
+    const auto bar = barFor (b);
     auto yOf = [&] (float corr) { return bar.getY() + (1.0f - juce::jlimit (-1.0f, 1.0f, corr)) * 0.5f * bar.getHeight(); };
+    const auto centred = juce::Justification::centred;
 
-    g.setFont (ui::font (9.0f, 2));
-    g.setColour (ui::dispSub);
-    const float lx = r.getX() + 2.0f, lw = bar.getX() - r.getX() - 6.0f;
-    g.drawText ("+1", juce::Rectangle<float> (lx, bar.getY() - 5, lw, 10), juce::Justification::right);
-    g.drawText ("0",  juce::Rectangle<float> (lx, yOf (0) - 5, lw, 10), juce::Justification::right);
-    g.drawText ("-1", juce::Rectangle<float> (lx, bar.getBottom() - 5, lw, 10), juce::Justification::right);
+    g.setColour (ui::off);
+    g.fillRoundedRectangle (bar, 5.0f);
+    const float yc = yOf (0.0f), yo = yOf (meterOut[b]);
+    g.setColour (meterOut[b] < 0 ? warn : ui::deep);
+    g.fillRoundedRectangle (bar.getX(), juce::jmin (yc, yo), bar.getWidth(), juce::jmax (3.0f, std::abs (yo - yc)), 3.0f);
 
-    g.setColour (ui::dispLine);
-    g.drawRect (bar, 1.0f);
-    const float yc = yOf (0.0f);
-    g.drawHorizontalLine ((int) yc, bar.getX(), bar.getRight());
-
-    const float yo = yOf (meterOut[b]);
-    g.setColour ((meterOut[b] < 0 ? ui::warn : ui::good).withAlpha (0.92f));
-    g.fillRect (juce::Rectangle<float> (bar.getX() + 5, juce::jmin (yc, yo), bar.getWidth() - 10, std::abs (yo - yc) + 1.0f));
-
-    g.setColour (ui::amber);
-    const float yt = yOf (param ("thr"));
-    g.drawLine (bar.getX() - 3, yt, bar.getRight() + 3, yt, 1.4f);
-
+    const float yi = yOf (meterIn[b]), yt = yOf (param ("thr"));
+    g.setColour (ui::ink.withAlpha (0.5f));
+    g.fillRoundedRectangle (bar.getX() - 4, yi - 2.0f, bar.getWidth() + 8, 4.0f, 2.0f);
     g.setColour (juce::Colours::white);
-    const float yi = yOf (meterIn[b]);
-    g.drawLine (bar.getX() - 5, yi, bar.getRight() + 5, yi, 1.6f);
+    g.fillRoundedRectangle (bar.getX() - 3, yi - 1.0f, bar.getWidth() + 6, 2.0f, 1.0f);
+    g.setColour (ui::ink);
+    g.fillRoundedRectangle (bar.getX() - 6, yt - 1.0f, bar.getWidth() + 12, 2.0f, 1.0f);
 
-    g.setFont (ui::font (10.0f, 2));
-    g.setColour (ui::dispSub);
-    g.drawText (juce::String ("in ") + juce::String (meterIn[b], 2), nums.removeFromTop (13), juce::Justification::centred);
-    g.setColour (meterOut[b] < 0 ? ui::warn : ui::good);
-    g.drawText (juce::String ("out ") + juce::String (meterOut[b], 2), nums.removeFromTop (13), juce::Justification::centred);
-    if (param (juce::String ("auto_") + bandId[b]) > 0.5f)
-    {
-        g.setColour (meterAuto[b] > 0.005f ? ui::amber : ui::dispSub);
-        g.drawText (meterAuto[b] > 0.005f ? juce::String ("guard -") + juce::String (juce::roundToInt (meterAuto[b] * 100)) + "%" : juce::String ("guard"),
-                    nums.removeFromTop (13), juce::Justification::centred);
-    }
-
-    // Mono Guard reduction gauge (grows downward, like gain reduction)
-    auto gr = juce::Rectangle<float> (bar.getRight() + 6.0f, bar.getY(), 4.0f, bar.getHeight());
-    g.setColour (ui::dispLine);
-    g.fillRect (gr);
+    const juce::Rectangle<float> gr (bar.getRight() + 7.0f, bar.getY(), 4.0f, bar.getHeight());
+    g.setColour (ui::off);
+    g.fillRoundedRectangle (gr, 2.0f);
     if (meterAuto[b] > 0.002f)
     {
-        g.setColour (ui::amber);
-        g.fillRect (gr.withHeight (gr.getHeight() * juce::jlimit (0.0f, 1.0f, meterAuto[b])));
+        g.setColour (ui::charcoal);
+        g.fillRoundedRectangle (gr.withHeight (juce::jmax (4.0f, gr.getHeight() * juce::jlimit (0.0f, 1.0f, meterAuto[b]))), 2.0f);
     }
+
+    const float cx = bar.getCentreX() + 6;
+    ui::text (g, num (meterOut[b], 2), { cx - 26, bar.getBottom() + 5, 52, 18 }, 14.0f, 2, centred, meterOut[b] < 0 ? warn : ui::ink);
+    ui::text (g, "in " + num (meterIn[b], 2), { cx - 26, bar.getBottom() + 23, 52, 16 }, 12.0f, 1, centred);
 }
 
 void MidRecoverView::drawTips (juce::Graphics& g, juce::Rectangle<int> r)
 {
-    ui::drawDisplay (g, r.toFloat(), 4.0f);
-    r = r.reduced (14, 9);
-    g.setFont (ui::font (13.0f, 2));
-    const juce::Colour textCol = ui::dispInk, dim = ui::dispSub, amber (0xffeab56a), warn (0xffef6d5f);
+    ui::drawPanel (g, r);
+    r = r.reduced (18, 11);
+    const juce::Colour textCol = ui::ink, dim = ui::ink, amber = ui::deep;
 
     if (param ("tips") < 0.5f)
     {
         g.setColour (dim);
-        g.drawText (fr ("Tips désactivés."), r, juce::Justification::centredLeft);
+        g.setFont (ui::font (13.0f, 1));
+        g.drawText (fr ("Diagnostic masqué : active tips pour l'afficher."), r, juce::Justification::centredLeft);
         return;
     }
 
     auto line = [&] (const juce::String& s, juce::Colour c)
     {
         g.setColour (c);
+        g.setFont (ui::font (13.0f, c == amber || c == warn ? 2 : 1));
         g.drawFittedText (s, r.removeFromTop (21), juce::Justification::centredLeft, 1, 0.9f);   // shrinks slightly rather than cutting
     };
 
@@ -527,21 +431,21 @@ void MidRecoverView::drawTips (juce::Graphics& g, juce::Rectangle<int> r)
     if (! single) for (int b = 1; b < 3; ++b) if (meterIn[b] < meterIn[db]) db = b;
     const float ci = meterIn[db];
     const float thr = param ("thr");
-    const juce::String ciTxt = juce::String (ci, 2);
+    const juce::String ciTxt = num (ci, 2);
     const juce::String dName = single ? fr ("Spectre complet") : fr (bandFr[db]);
 
     if (param ("bypass") > 0.5f)
         line (fr ("BYPASS : tu écoutes le signal d'origine (latence compensée). Désactive Bypass pour réentendre le traitement."), warn);
     else if ((int) param ("solo") > 0 && ! single)
-        line (fr ("SOLO ") + fr (bandFr[(int) param ("solo") - 1]) + fr (" : seule cette bande est écoutée, traitée, sans le phantom center."), juce::Colour (0xfff0c46a));
+        line (fr ("SOLO ") + fr (bandFr[(int) param ("solo") - 1]) + fr (" : seule cette bande est écoutée, traitée, sans le phantom center."), amber);
     else
-    line (single ? fr ("Diagnostic en single band — survole un réglage pour son aide.") : fr ("Diagnostic de la bande la moins compatible mono — survole un réglage pour son aide."), amber);
+    line (single ? fr ("Diagnostic en bande unique — survole un réglage pour son aide.") : fr ("Diagnostic de la bande la moins compatible mono — survole un réglage pour son aide."), amber);
     if (ci < 0)
         line (dName + fr (" : corrélation négative (") + ciTxt + fr ("), contenu en opposition de phase. Essaie Width 30-60 % avec Recover 100 %, ou coche Guard."), textCol);
     else if (ci < thr)
         line (dName + fr (" : corrélation faible (") + ciTxt + fr ("), risque de perte en mono. Coche Guard (tolérance Équilibré), ou Width 70-90 %."), textCol);
     else if (! single && meterIn[0] < 0.9f)
-        line (fr ("Grave encore large (") + juce::String (meterIn[0], 2) + fr (") : un grave mono (Width 0-20 %) rend le bas plus solide et compatible vinyle."), textCol);
+        line (fr ("Grave encore large (") + num (meterIn[0], 2) + fr (") : un grave mono (Width 0-20 %) rend le bas plus solide et compatible vinyle."), textCol);
     else
         line (fr ("Toutes les bandes sont compatibles mono, rien à corriger."), textCol);
 
@@ -553,101 +457,68 @@ void MidRecoverView::drawTips (juce::Graphics& g, juce::Rectangle<int> r)
                 anyGuard = true;
                 if (gb < 0 || meterAuto[b] > meterAuto[gb]) gb = b;
             }
-        const juce::Colour gc (0xffe9c68f);
+        const juce::Colour gc = ui::ink;
         if (gb >= 0 && meterAuto[gb] > 0.01f)
             line ((single ? fr ("Spectre complet") : fr (bandFr[gb])) + fr (" : Guard rétrécit de ") + juce::String (juce::roundToInt (meterAuto[gb] * 100))
-                  + fr (" % pour tenir la tolérance ") + toleranceName() + ".", gc);
+                  + fr (" % pour tenir la tolérance « ") + toleranceName() + fr (" »."), gc);
         else if (anyGuard)
-            line (fr ("Mono Guard actif (tolérance ") + toleranceName() + fr (") : rien à corriger pour l'instant."), gc);
+            line (fr ("Mono Guard actif (tolérance « ") + toleranceName() + fr (" ») : rien à corriger pour l'instant."), gc);
         else
-            line (fr ("Mono Guard : coche Guard sur une bande pour la protéger. Fais glisser le trait ambre d'un vumètre pour la tolérance."), gc);
+            line (fr ("Mono Guard : coche Guard sur une bande pour la protéger. Fais glisser le trait d'un vumètre pour la tolérance."), gc);
     }
 
     const bool linear = param ("mode") > 0.5f;
     const bool phantomUsed = param ("phantom_mid") != 0 || param ("phantom_high") != 0 || (int) param ("monitor") == 3;
     if (! linear && phantomUsed)
-        line (fr ("Phantom center : actif uniquement en mode Linear phase."), ui::cool);
+        line (fr ("Phantom center : actif uniquement en mode phase linéaire."), ui::ink);
     else
-        line (fr ("Phantom center : vérifie l'extraction en Monitor > Phantom center only. En mastering, 0,3 à 1,5 dB suffisent."), ui::cool);
+        line (fr ("Phantom center : vérifie l'extraction en écoute > phantom. En mastering, 0,3 à 1,5 dB suffisent."), ui::ink);
 
-    line (linear ? fr ("Linear phase : latence ") + juce::String (1000.0 * proc.engine.latency() / proc.currentSampleRate, 1)
+    line (linear ? fr ("Phase linéaire : latence ") + num ((float) (1000.0 * proc.engine.latency() / proc.currentSampleRate), 1)
                        + fr (" ms compensée par le DAW, léger pré-écho possible sur les transitoires.")
-                 : fr ("Zero latency : sortie identique au bit près quand tous les réglages sont au neutre."), dim);
+                 : fr ("Zéro latence : sortie identique au bit près quand tous les réglages sont au neutre."), dim);
 }
 
 void MidRecoverView::paint (juce::Graphics& g)
 {
-    // faceplate with a very soft vertical gradient
-    g.setGradientFill (juce::ColourGradient (ui::face.brighter (0.03f), 0, 0, ui::face.darker (0.04f), 0, (float) getHeight(), false));
-    g.fillAll();
-    g.setColour (ui::lineSoft);
-    g.drawHorizontalLine (47, 12.0f, (float) getWidth() - 12.0f);
-    g.setColour (juce::Colours::white.withAlpha (0.6f));
-    g.drawHorizontalLine (48, 12.0f, (float) getWidth() - 12.0f);
+    ui::drawBackground (g, getLocalBounds().toFloat());
+    ui::wordmark (g, "mid recover", 43);
+    ui::text (g, JucePlugin_VersionString, { 126, 107, 60, 17 }, 13.0f);
+    ui::segment (g, monitorTrack, fr ("écoute"));
+    ui::segment (g, modeTrack, "mode");
+    ui::segment (g, singleTrack, "bandes", false);
 
-    {
-        auto f1 = ui::font (15.0f, 3, 0.30f), f2 = ui::font (15.0f, 0, 0.30f);
-        const float w1 = juce::GlyphArrangement::getStringWidth (f1, "DVIANCE");
-        const float w2 = juce::GlyphArrangement::getStringWidth (f2, "MID RECOVER");
-        g.setColour (ui::ink);
-        g.setFont (f1);
-        g.drawText ("DVIANCE", 16, 12, (int) w1 + 8, 24, juce::Justification::centredLeft);
-        g.setColour (ui::sub);
-        g.setFont (f2);
-        g.drawText ("MID RECOVER", 16 + (int) w1 + 10, 12, (int) w2 + 8, 24, juce::Justification::centredLeft);
-        g.setColour (ui::faint);
-        g.setFont (ui::font (10.0f, 1));
-        g.drawText (juce::String ("v") + JucePlugin_VersionString, 16 + (int) (w1 + w2) + 20, 17, 50, 16, juce::Justification::centredLeft);
-    }
-
-    const char* sectionName[2] = { "IMAGE", "CENTRE" };
     const bool single = param ("single") > 0.5f;
     for (int b = 0; b < 3; ++b)
     {
-        if (single && b != 1)
+        const auto p = bandPanel (b);
+        const auto pf = p.toFloat();
+        const float alpha = single && b != 1 ? 0.35f : 1.0f;
+        ui::drawPanel (g, p);
+        ui::text (g, single && b == 1 ? "full" : bandTitle[b], { pf.getX() + 16, pf.getY() + 9, 100, 24 }, 18.0f, 3, juce::Justification::centredLeft, ui::deep.withAlpha (alpha));
+        ui::text (g, single ? (b == 1 ? fr ("spectre complet") : fr ("inactif")) : bandRange (b), { pf.getX() + 16, pf.getY() + 32, 210, 18 }, 13.0f, 1,
+                  juce::Justification::centredLeft, ui::ink.withAlpha (alpha));
+        if (single && b != 1) continue;
+
+        ui::knobTitle (g, bandKnobs[b][0].slider, bandKnobs[b][0].title);
+        ui::knobTitle (g, bandKnobs[b][1].slider, bandKnobs[b][1].title);
+        if (b > 0) ui::knobTitle (g, bandKnobs[b][2].slider, bandKnobs[b][2].title, param ("mode") > 0.5f ? 1.0f : 0.5f);
+        else
         {
-            drawPanel (g, bandPanel[b], bandTitle[b], fr ("inactif en single band"));
-            g.setColour (ui::face.withAlpha (0.6f));
-            g.fillRoundedRectangle (bandPanel[b].toFloat(), 4.0f);
-            continue;
+            g.setColour (ui::ink);
+            g.setFont (ui::font (13.0f, 1));
+            g.drawFittedText (fr ("pas de phantom ici :\nle bas reste intact"), p.getX() + 64, 344, 176, 40, juce::Justification::centred, 2, 1.0f);
         }
-        drawPanel (g, bandPanel[b], single ? juce::String ("FULL") : juce::String (bandTitle[b]), single ? fr ("spectre complet") : bandRange (b));
-        for (int r = 0; r < 2; ++r)
-            caption (g, bandSection[b][r], sectionName[r], 54);
-        if (b == 0 && ! single)
-        {
-            g.setColour (ui::faint);
-            g.setFont (ui::font (11.0f, 1));
-            g.drawFittedText (fr ("Pas de phantom center dans le grave : le bas reste intact."),
-                              bandSection[0][1].withTrimmedTop (24).reduced (10, 0), juce::Justification::centredTop, 2, 0.95f);
-        }
-        drawMeter (g, meterArea[b], b);
+        drawMeter (g, b);
     }
 
-    drawPanel (g, globalPanel, "GLOBAL", {});
-    const char* groupName[3] = { "CROSSOVER", "MONO GUARD", "SORTIE" };
-    for (int grp = 0; grp < 3; ++grp)
-        caption (g, globalGroup[grp], groupName[grp], 84);
-    g.setFont (ui::font (12.0f, 2));
-    g.setColour (ui::ink);
-    g.drawText (fr ("Tolérance"), guardRow.withWidth (76), juce::Justification::centredLeft);
-    g.setColour (ui::sub);
-    g.setFont (ui::font (11.0f, 1));
-    g.drawFittedText (fr ("Correction lente et invisible qui suit le morceau. Réglage fin : fais glisser le trait ambre d'un vumètre."),
-                      guardHint.withTrimmedLeft (2), juce::Justification::topLeft, 2, 0.95f);
+    for (int k = 0; k < 3; ++k) ui::knobTitle (g, globalKnobs[k].slider, globalKnobs[k].title, single && k < 2 ? 0.35f : 1.0f);
+    const auto tol = toleranceName();
+    ui::segment (g, tolTrack, fr ("tolérance du guard") + (tol == "perso" ? " : " + num (param ("thr"), 2) : juce::String()));
+    ui::text (g, fr ("réglage fin : glisse le trait d'un vumètre"), { (float) tolTrack.getX() + 4, 540, 260, 18 }, 12.0f);
+    ui::segment (g, gainMatchTrack, "niveau", false);
     if (param ("gainmatch") > 0.5f)
-    {
-        g.setColour (std::abs (gainMatchDb) > 0.05f ? ui::amberInk : ui::sub);
-        g.setFont (ui::font (11.5f, 2));
-        g.drawText (juce::String (gainMatchDb, 1).replaceCharacter ('.', ',') + " dB", gainMatchText.withTrimmedLeft (20), juce::Justification::centredLeft);
-    }
-    if (toleranceName() == fr ("Perso"))
-    {
-        g.setColour (ui::amberInk);
-        g.setFont (ui::font (10.5f, 2));
-        g.drawText (fr ("Perso ") + juce::String (param ("thr"), 2).replaceCharacter ('.', ','),
-                    globalGroup[1].getRight() - 90, globalGroup[1].getY(), 90, 14, juce::Justification::centredRight);
-    }
+        ui::text (g, num (gainMatchDb, 1, true) + " dB", { (float) gainMatchTrack.getRight() + 8, (float) gainMatchTrack.getY(), 70, 30 }, 14.0f, 2);
 
     drawAnalysis (g);
     drawTips (g, tipsArea);
@@ -714,27 +585,26 @@ void MidRecoverView::drawWidthSpectrum (juce::Graphics& g)
     // stereo ribbon: centre = pan (up = left, down = right), thickness = 1 - coherence (wide / decorrelated),
     // colour = phase (cream in phase, red towards opposition)
     auto w = widthArea.toFloat();
-    ui::drawDisplay (g, w);
-    auto in = w.reduced (16.0f, 6.0f).withTrimmedBottom (10.0f);
+    g.setColour (ui::off.withMultipliedAlpha (0.8f));
+    g.fillRoundedRectangle (w, 10.0f);
+    auto in = w.reduced (18.0f, 6.0f);
     const float y0 = in.getCentreY(), half = in.getHeight() * 0.5f;
     auto xOf = [&] (double f) { return in.getX() + (float) (std::log (f / 20.0) / std::log (1000.0)) * in.getWidth(); };
 
-    g.setColour (ui::dispLine);
-    for (double f : { 100.0, 1000.0, 10000.0 }) g.drawVerticalLine ((int) xOf (f), in.getY(), in.getBottom());
+    g.setColour (ui::ink.withAlpha (0.14f));
+    for (double f : { 100.0, 1000.0, 10000.0 }) g.drawVerticalLine ((int) xOf (f), w.getY(), w.getBottom());
     g.drawHorizontalLine ((int) y0, in.getX(), in.getRight());
-    g.setColour (ui::dispSub);
-    g.setFont (ui::font (9.0f, 2));
-    g.drawText ("L", juce::Rectangle<float> (w.getX() + 3, in.getY() - 1, 10, 10), juce::Justification::centred);
-    g.drawText ("R", juce::Rectangle<float> (w.getX() + 3, in.getBottom() - 9, 10, 10), juce::Justification::centred);
+    ui::text (g, "L", { w.getX() + 5, w.getY() + 4, 12, 14 }, 11.0f, 2);
+    ui::text (g, "R", { w.getX() + 5, w.getBottom() - 18, 12, 14 }, 11.0f, 2);
 
     if (param ("single") < 0.5f)
     {
-        g.setColour (ui::amber.withAlpha (0.5f));
+        g.setColour (ui::ink.withAlpha (0.55f));
         for (auto id : { "f1", "f2" })
         {
             const float f = id[1] == '1' ? param ("f1") : juce::jmax (param ("f2"), param ("f1") * 2.0f);
             const float x = xOf (f);
-            for (float y = in.getY(); y < in.getBottom(); y += 4.0f) g.drawVerticalLine ((int) x, y, juce::jmin (y + 2.0f, in.getBottom()));
+            for (float y = w.getY() + 2.0f; y < w.getBottom() - 2.0f; y += 5.0f) g.fillRect (x, y, 1.0f, 2.5f);
         }
     }
 
@@ -796,11 +666,11 @@ void MidRecoverView::drawWidthSpectrum (juce::Graphics& g)
     curveThrough (ribbon, bot, false);
     ribbon.closeSubPath();
 
-    juce::ColourGradient grad (ui::good, xs.front(), 0, ui::good, xs.back(), 0, false);
+    juce::ColourGradient grad (ui::deep, xs.front(), 0, ui::deep, xs.back(), 0, false);
     for (size_t i = 0; i < xs.size(); ++i)
     {
         const float redness = juce::jlimit (0.0f, 1.0f, (-phs[i] - 0.08f) * 2.5f);   // only real phase opposition turns red
-        grad.addColour ((double) i / (double) (xs.size() - 1), ui::good.interpolatedWith (ui::warn, redness).withAlpha (0.9f));
+        grad.addColour ((double) i / (double) (xs.size() - 1), ui::deep.interpolatedWith (warn, redness).withAlpha (0.9f));
     }
     {
         juce::Graphics::ScopedSaveState clip (g);
@@ -809,74 +679,66 @@ void MidRecoverView::drawWidthSpectrum (juce::Graphics& g)
         g.fillPath (ribbon);
     }
 
-    g.setColour (ui::dispSub);
-    g.setFont (ui::font (8.5f, 2));
     for (auto [f, t] : { std::pair<double, const char*> { 100.0, "100" }, { 1000.0, "1k" }, { 10000.0, "10k" } })
-        g.drawText (t, juce::Rectangle<float> (xOf (f) - 12.0f, in.getBottom() + 1.0f, 24.0f, 9.0f), juce::Justification::centred);
+        ui::text (g, t, { xOf (f) - 16.0f, w.getBottom() + 2.0f, 32.0f, 14.0f }, 11.0f, 1, juce::Justification::centred);
 }
 
 void MidRecoverView::drawAnalysis (juce::Graphics& g)
 {
-    drawPanel (g, analysisPanel, "ANALYSE", {});
+    ui::drawPanel (g, analysisPanel);
+    const float x0 = (float) widthArea.getX(), wd = (float) widthArea.getWidth();
 
     // ---- vectorscope
-    auto s = scopeArea.toFloat();
-    ui::drawDisplay (g, s);
+    ui::text (g, fr ("image stéréo"), { x0, 138, 200, 20 }, 14.0f, 2);
+    const auto s = scopeArea;
     const auto c = s.getCentre();
-    const float rad = s.getWidth() * 0.5f;
-    g.setColour (ui::dispLine);
-    g.drawLine (c.x, s.getY() + 4, c.x, s.getBottom() - 4, 1.0f);
-    g.drawLine (s.getX() + 4, c.y, s.getRight() - 4, c.y, 1.0f);
-    g.drawLine (c.x - rad * 0.68f, c.y - rad * 0.68f, c.x + rad * 0.68f, c.y + rad * 0.68f, 1.0f);
-    g.drawLine (c.x + rad * 0.68f, c.y - rad * 0.68f, c.x - rad * 0.68f, c.y + rad * 0.68f, 1.0f);
-    g.setColour (ui::dispSub);
-    g.setFont (ui::font (9.5f, 2));
-    g.drawText ("M", juce::Rectangle<float> (c.x + 3, s.getY() + 4, 12, 11), juce::Justification::centredLeft);
-    g.drawText ("L", juce::Rectangle<float> (c.x - rad * 0.80f - 6, c.y - rad * 0.80f - 6, 12, 12), juce::Justification::centred);
-    g.drawText ("R", juce::Rectangle<float> (c.x + rad * 0.80f - 6, c.y - rad * 0.80f - 6, 12, 12), juce::Justification::centred);
-    g.drawText ("S", juce::Rectangle<float> (s.getRight() - 15, c.y - 14, 12, 12), juce::Justification::centred);
+    const float rad = s.getWidth() * 0.5f, d = rad * 0.7071f;
+    g.setColour (juce::Colours::white.withAlpha (0.45f));
+    g.fillEllipse (s);
+    g.setColour (ui::ink.withAlpha (0.16f));
+    g.drawLine (c.x, s.getY(), c.x, s.getBottom(), 1.0f);
+    g.drawLine (s.getX(), c.y, s.getRight(), c.y, 1.0f);
+    g.drawLine (c.x - d, c.y - d, c.x + d, c.y + d, 1.0f);
+    g.drawLine (c.x + d, c.y - d, c.x - d, c.y + d, 1.0f);
+    ui::text (g, "M", { c.x + 5, s.getY() + 4, 14, 14 }, 11.0f, 2);
+    ui::text (g, "S", { s.getRight() - 16, c.y - 16, 14, 14 }, 11.0f, 2);
+    ui::text (g, "L", { c.x - d - 14, c.y - d - 14, 14, 14 }, 12.0f, 2, juce::Justification::centred);
+    ui::text (g, "R", { c.x + d, c.y - d - 14, 14, 14 }, 12.0f, 2, juce::Justification::centred);
 
-    const float k = rad * 0.88f / (scopeScale * 1.41421356f);
-    g.setColour (ui::good.withAlpha (0.32f));
+    const float k = rad * 0.94f / (scopeScale * 1.41421356f);
+    g.setColour (ui::deep.withAlpha (0.45f));
     for (auto& p : scopePts)
     {
-        const float x = juce::jlimit (s.getX() + 2.0f, s.getRight() - 3.5f, c.x + p.x * k);
-        const float y = juce::jlimit (s.getY() + 2.0f, s.getBottom() - 3.5f, c.y - p.y * k);
-        g.fillRect (x, y, 1.5f, 1.5f);
+        const float dist = std::sqrt (p.x * p.x + p.y * p.y) * k, m = dist > rad - 3.0f ? (rad - 3.0f) / dist : 1.0f;
+        g.fillEllipse (c.x + p.x * k * m - 1.2f, c.y - p.y * k * m - 1.2f, 2.4f, 2.4f);
     }
 
     // ---- width per frequency
-    caption (g, widthArea.withY (widthArea.getY() - 20).withHeight (14), fr ("STÉRÉO — TENDANCE 6 S"), 158);
+    ui::text (g, fr ("stéréo par fréquence, tendance 6 s"), { x0, 410, wd, 20 }, 14.0f, 2);
     drawWidthSpectrum (g);
 
     // ---- correlation history (5 s)
-    auto h = historyArea.toFloat();
-    caption (g, historyArea.withY (historyArea.getY() - 20).withHeight (14), fr ("CORRÉLATION — 5 S"), 138, 40);
-    g.setColour (corrNow < 0 ? ui::warn.darker (0.2f) : ui::ink);
-    g.setFont (ui::font (10.5f, 3));
-    g.drawText (juce::String (corrNow, 2), juce::Rectangle<float> (h.getX(), h.getY() - 20, h.getWidth(), 14), juce::Justification::centredRight);
-
-    ui::drawDisplay (g, h);
-    auto yOf = [&] (float v) { return h.getY() + 4.0f + (1.0f - juce::jlimit (-1.0f, 1.0f, v)) * 0.5f * (h.getHeight() - 8.0f); };
-    g.setColour (ui::dispLine);
-    g.drawHorizontalLine ((int) yOf (0), h.getX() + 3, h.getRight() - 3);
-    g.setColour (ui::amber.withAlpha (0.8f));
-    g.drawHorizontalLine ((int) yOf (param ("thr")), h.getX() + 3, h.getRight() - 3);
-    g.setColour (ui::dispSub);
-    g.setFont (ui::font (8.5f, 2));
-    g.drawText ("+1", juce::Rectangle<float> (h.getX() + 4, h.getY() + 3, 20, 10), juce::Justification::left);
-    g.drawText ("-1", juce::Rectangle<float> (h.getX() + 4, h.getBottom() - 13, 20, 10), juce::Justification::left);
+    const auto h = historyArea.toFloat();
+    ui::text (g, fr ("corrélation, 5 s"), { x0, 558, 180, 20 }, 14.0f, 2);
+    ui::text (g, num (corrNow, 2), { x0, 552, wd, 28 }, 22.0f, 2, juce::Justification::centredRight, corrNow < 0 ? warn : ui::deep);
+    g.setColour (ui::off.withMultipliedAlpha (0.8f));
+    g.fillRoundedRectangle (h, 10.0f);
+    auto yOf = [&] (float v) { return h.getY() + 6.0f + (1.0f - juce::jlimit (-1.0f, 1.0f, v)) * 0.5f * (h.getHeight() - 12.0f); };
+    g.setColour (ui::ink.withAlpha (0.18f));
+    g.drawHorizontalLine ((int) yOf (0), h.getX(), h.getRight());
+    g.setColour (ui::ink.withAlpha (0.55f));
+    for (float x = h.getX() + 3; x < h.getRight() - 4; x += 5.0f) g.fillRect (x, yOf (param ("thr")), 2.5f, 1.0f);
+    ui::text (g, "+1", { h.getX() + 6, h.getY() + 4, 20, 14 }, 11.0f);
+    ui::text (g, fr ("−1"), { h.getX() + 6, h.getBottom() - 18, 20, 14 }, 11.0f);
 
     const int n = (int) corrHistory.size();
     for (int i = 1; i < n; ++i)
     {
         const float v0 = corrHistory[(size_t) ((corrPos + i - 1) % n)], v1 = corrHistory[(size_t) ((corrPos + i) % n)];
-        const float x0 = h.getX() + 3 + (h.getWidth() - 6) * (float) (i - 1) / (float) (n - 1);
-        const float x1 = h.getX() + 3 + (h.getWidth() - 6) * (float) i / (float) (n - 1);
-        g.setColour (v1 < 0 ? ui::warn : ui::good);
-        g.drawLine (x0, yOf (v0), x1, yOf (v1), 1.5f);
+        const float xa = h.getX() + 4 + (h.getWidth() - 8) * (float) (i - 1) / (float) (n - 1);
+        const float xb = h.getX() + 4 + (h.getWidth() - 8) * (float) i / (float) (n - 1);
+        g.setColour (v1 < 0 ? warn : ui::deep);
+        g.drawLine (xa, yOf (v0), xb, yOf (v1), 2.0f);
     }
-    g.setColour (ui::sub);
-    g.setFont (ui::font (10.0f, 1));
-    g.drawText (fr ("ce que tu entends, en stéréo"), juce::Rectangle<float> (h.getX(), h.getBottom() + 4, h.getWidth(), 12), juce::Justification::centredLeft);
+    ui::text (g, fr ("ce que tu entends, en stéréo"), { x0, 690, wd, 18 }, 12.0f);
 }

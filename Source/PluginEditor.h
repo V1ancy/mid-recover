@@ -10,7 +10,7 @@ class MidRecoverView : public juce::Component, private juce::Timer
 {
 public:
     explicit MidRecoverView (MidRecoverProcessor&);
-    static constexpr int baseW = 1290, baseH = 724;
+    static constexpr int baseW = 1160, baseH = 740;
     ~MidRecoverView() override;
 
     void paint (juce::Graphics&) override;
@@ -19,12 +19,13 @@ public:
 private:
     using SliderAtt = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ButtonAtt = juce::AudioProcessorValueTreeState::ButtonAttachment;
-    using ComboAtt  = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
 
     struct Knob
     {
-        juce::Slider slider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow };
-        juce::Label label;
+        juce::Slider slider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+        juce::Label value;                // the value under the knob: double-click to type one
+        juce::String title;
+        int radius = 28;
         std::unique_ptr<SliderAtt> att;
     };
 
@@ -39,15 +40,14 @@ private:
     juce::String toleranceName() const;
     int dragBand = -1;
     void setupKnob (Knob&, const juce::String& paramId, const juce::String& title, const juce::String& tip);
-    void drawMeter (juce::Graphics&, juce::Rectangle<float>, int band);
-    void drawPanel (juce::Graphics&, juce::Rectangle<int>, const juce::String& title, const juce::String& sub);
+    void drawMeter (juce::Graphics&, int band);
     juce::String bandRange (int band) const;
     void drawTips (juce::Graphics&, juce::Rectangle<int>);
     void drawAnalysis (juce::Graphics&);
     float param (const juce::String& id) const;
 
     MidRecoverProcessor& proc;
-    HardwareLookAndFeel lnf;
+    WashLookAndFeel lnf;
 
     Knob bandKnobs[3][3];   // width, recover, phantom
     juce::ToggleButton autoBtn[3];
@@ -56,18 +56,18 @@ private:
     Knob globalKnobs[3];    // f1, f2, out
     juce::TextButton tolBtn[3];
 
-    juce::ComboBox modeBox, monitorBox;
-    std::unique_ptr<ComboAtt> modeAtt, monitorAtt;
-    juce::ToggleButton tipsBtn { "Tips" };
+    juce::TextButton modeBtn[2], monitorBtn[4];
+    juce::ToggleButton tipsBtn { "tips" };
     std::unique_ptr<ButtonAtt> tipsAtt;
     juce::ComboBox presetBox;
-    juce::TextButton abBtn[2], copyBtn, bypassBtn { "Bypass" }, soloBtn[3];
+    juce::TextButton abBtn[2], copyBtn, bypassBtn { "bypass" }, soloBtn[3];
     std::unique_ptr<ButtonAtt> bypassAtt;
     std::vector<juce::Point<float>> scopePts;
     float scopeScale = 0.1f, corrNow = 1;
     std::vector<float> corrHistory = std::vector<float> (150, 1.0f);
     int corrPos = 0;
-    juce::Rectangle<int> analysisPanel, scopeArea, historyArea, widthArea;
+    const juce::Rectangle<int> analysisPanel { 812, 128, 328, 592 }, widthArea { 830, 434, 292, 96 }, historyArea { 830, 584, 292, 100 }, tipsArea { 20, 592, 782, 128 };
+    const juce::Rectangle<float> scopeArea { 860, 164, 232, 232 };
     // stereo ribbon per frequency (GUI thread, from the scope buffer): pan, coherence and phase per band
     juce::dsp::FFT widthFft { 12 };
     std::vector<float> fftL = std::vector<float> (8192), fftR = std::vector<float> (8192), fftWin = std::vector<float> (4096);
@@ -76,20 +76,19 @@ private:
                         bRe = std::vector<double> (ribbonBands, 0.0), bIm = std::vector<double> (ribbonBands, 0.0),
                         bN = std::vector<double> (ribbonBands, 0.0);   // frames integrated so far (fast first fill)
     int lastScopeWrite = -1;
-    double lastParamSig = 0;
+    double lastParamSig = 0, lastState = -100;
     void updateWidthSpectrum();
     void drawWidthSpectrum (juce::Graphics&);
-    juce::ToggleButton singleBtn { "Single band" };
+    juce::ToggleButton singleBtn { "bande unique" };
     std::unique_ptr<ButtonAtt> singleAtt;
-    juce::ToggleButton gainMatchBtn { "Gain match" };
+    juce::ToggleButton gainMatchBtn { "gain match" };
     std::unique_ptr<ButtonAtt> gainMatchAtt;
     float gainMatchDb = 0;
-    juce::Rectangle<int> gainMatchText;
     std::unique_ptr<juce::TooltipWindow> tooltipWindow;
 
     float meterIn[3] { 1, 1, 1 }, meterOut[3] { 1, 1, 1 }, meterAuto[3] {};
-    juce::Rectangle<float> meterArea[3];
-    juce::Rectangle<int> bandPanel[3], globalPanel, globalGroup[3], bandSection[3][2], guardRow, guardHint, tipsArea;
+    static juce::Rectangle<int> bandPanel (int b) { return { 20 + 264 * b, 128, 254, 316 }; }
+    juce::Rectangle<int> monitorTrack, modeTrack, singleTrack, tolTrack, gainMatchTrack;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MidRecoverView)
 };

@@ -26,4 +26,4 @@ Manuel : `docs/MidRecover_Manuel.pdf` (aussi inclus dans les artifacts de chaque
 La version JSFX d'origine est dans `jsfx/` (ancienne version, plus maintenue).
 
 ## Police
-L'interface utilise Inter (The Inter Project Authors), sous licence SIL Open Font License 1.1 : voir `Resources/fonts/OFL.txt`.
+L'interface utilise Outfit (The Outfit Project Authors), sous licence SIL Open Font License 1.1 : voir `Resources/fonts/OFL.txt`.

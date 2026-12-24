@@ -9,12 +9,16 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
     std::unique_ptr<juce::AudioProcessor> p (createPluginFilter());
+    for (int i = 2; i < argc; ++i)   // parameter=value
+        if (const juce::String kv (argv[i]); kv.contains ("="))
+            if (auto* prm = static_cast<MidRecoverProcessor*> (p.get())->apvts.getParameter (kv.upToFirstOccurrenceOf ("=", false, false)))
+                prm->setValueNotifyingHost (prm->convertTo0to1 (kv.fromFirstOccurrenceOf ("=", false, false).getFloatValue()));
     p->setPlayConfigDetails (2, 2, 48000, 512);
     p->prepareToPlay (48000, 512);
-    if (argc > 2) { auto& ap = static_cast<MidRecoverProcessor*> (p.get())->apvts;
+    if (argc > 2 && ! juce::String (argv[2]).contains ("=")) { auto& ap = static_cast<MidRecoverProcessor*> (p.get())->apvts;
         for (auto id : { "auto_mid", "auto_high" }) ap.getParameter (id)->setValueNotifyingHost (1.0f);
         ap.getParameter ("gainmatch")->setValueNotifyingHost (1.0f);
-        if (argc > 3) ap.getParameter ("single")->setValueNotifyingHost (1.0f);
+        if (argc > 3 && ! juce::String (argv[3]).contains ("=")) ap.getParameter ("single")->setValueNotifyingHost (1.0f);
         ap.getParameter ("recover_low")->setValueNotifyingHost (ap.getParameter ("recover_low")->convertTo0to1 (150.0f)); }
     // anti-phase noise with a centre component in the highs
     juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi; juce::Random rnd (3);
@@ -54,8 +58,8 @@ int main (int argc, char** argv)
             p->processBlock (buf, midi);
             v2.timerCallback();
         }
-        juce::Image img (juce::Image::ARGB, v2.getWidth(), v2.getHeight(), true);
-        { juce::Graphics g (img); v2.paintEntireComponent (g, true); }
+        juce::Image img (juce::Image::ARGB, v2.getWidth() * 2, v2.getHeight() * 2, true);
+        { juce::Graphics g (img); g.addTransform (juce::AffineTransform::scale (2.0f)); v2.paintEntireComponent (g, true); }
         juce::File out (argv[1]); out.deleteFile();
         juce::FileOutputStream os (out); juce::PNGImageFormat().writeImageToStream (img, os);
         ed2.reset(); p.reset();
@@ -66,8 +70,8 @@ int main (int argc, char** argv)
     for (int k = 0; k < 40; ++k) { for (int i = 0; i < 512; ++i) { float a = rnd.nextFloat() - 0.5f, b = rnd.nextFloat() - 0.5f; buf.setSample (0, i, a + 0.3f * b); buf.setSample (1, i, (k % 20 < 10 ? -a : a * 0.4f) + 0.3f * b); } p->processBlock (buf, midi); static_cast<MidRecoverEditor*> (e)->view.timerCallback(); }
     auto& v = static_cast<MidRecoverEditor*> (e)->view;
     std::printf ("editor %dx%d\n", e->getWidth(), e->getHeight());
-    juce::Image img (juce::Image::ARGB, v.getWidth(), v.getHeight(), true);
-    { juce::Graphics g (img); v.paintEntireComponent (g, true); }
+    juce::Image img (juce::Image::ARGB, v.getWidth() * 2, v.getHeight() * 2, true);
+    { juce::Graphics g (img); g.addTransform (juce::AffineTransform::scale (2.0f)); v.paintEntireComponent (g, true); }
     juce::File out (argc > 1 ? argv[1] : "/tmp/ui.png"); out.deleteFile();
     juce::FileOutputStream os (out); juce::PNGImageFormat().writeImageToStream (img, os);
     std::printf ("latency %d\n", p->getLatencySamples());

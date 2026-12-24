@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(MidRecover VERSION 2.0.1)
+project(MidRecover VERSION 2.1.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,10 +31,9 @@ juce_add_plugin(MidRecover
     VST3_CATEGORIES "Fx|Spatial|Mastering")
 
 juce_add_binary_data(MidRecoverFonts SOURCES
-    Resources/fonts/Inter-Light.otf
-    Resources/fonts/Inter-Regular.otf
-    Resources/fonts/Inter-Medium.otf
-    Resources/fonts/Inter-SemiBold.otf)
+    Resources/fonts/Outfit-Regular.ttf
+    Resources/fonts/Outfit-Medium.ttf
+    Resources/fonts/Outfit-SemiBold.ttf)
 
 target_sources(MidRecover PRIVATE
     Source/PluginProcessor.cpp
