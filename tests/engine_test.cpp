@@ -262,6 +262,38 @@ int main()
         check (std::abs (c2) < 0.1 && w2 < 0.08, "Mono Guard: steady correction to the tolerance on anti-phase content");
     }
 
+    // Mono Guard speed: quick enough for a section change, no audible pumping on a wide hit every beat
+    {
+        auto guardGain = [&] (bool beat)
+        {
+            Engine e; e.prepare (sr); Engine::Params p; p.singleBand = true; p.autoOn[1] = true; p.thr = 0.0;
+            e.setParams (p);
+            std::mt19937 rg (3); std::normal_distribution<float> g1 (0, 0.15f);
+            std::vector<double> gain;                                   // one value per ms
+            for (int ms = 0; ms < 12000; ++ms)
+            {
+                const bool wide = beat ? ms % 500 < 150 : (ms >= 4000 && ms < 8000);
+                float l[48], r[48];
+                for (int j = 0; j < 48; ++j)
+                {
+                    const float m = g1 (rg) * (! beat && wide ? 0.5f : 1.0f), s = g1 (rg) * (wide ? (beat ? 1.8f : 1.0f) : 0.5f);
+                    l[j] = m + s; r[j] = m - s;
+                }
+                e.process (l, r, 48);
+                gain.push_back (1.0 - e.meterAuto[1].load());
+            }
+            return gain;
+        };
+        const auto sec = guardGain (false), hit = guardGain (true);
+        const double fin = sec[7990]; int t = 4000;
+        while (t < 8000 && sec[(size_t) t] > 1 - 0.9 * (1 - fin)) ++t;
+        double lo = 1, hi = 0;
+        for (size_t i = 6000; i < hit.size(); ++i) { lo = std::min (lo, hit[i]); hi = std::max (hi, hit[i]); }
+        const double pump = 20 * std::log10 (hi / lo);
+        std::printf ("      section change: 90 %% corrected in %d ms; wide hit every beat (120 BPM): side moves %.2f dB\n", t - 4000, pump);
+        check (t - 4000 < 1000 && pump < 0.8, "Mono Guard: corrects within 1 s, no pumping on rhythmic width");
+    }
+
     // Recover image symmetry: Width 50 % + Recover on anti-phase tones, left vs right level
     {
         auto tilt = [&] (int mode, double f)
