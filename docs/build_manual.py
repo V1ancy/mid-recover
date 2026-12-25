@@ -15,7 +15,7 @@ pdfmetrics.registerFont(TTFont("BodyB", F + "DejaVuSans-Bold.ttf"))
 pdfmetrics.registerFont(TTFont("BodyI", F + "DejaVuSans-Oblique.ttf"))
 pdfmetrics.registerFontFamily("Body", normal="Body", bold="BodyB", italic="BodyI", boldItalic="BodyB")
 
-ACCENT = colors.HexColor("#a5631b")
+ACCENT = colors.HexColor("#0b4a86")
 AMBER = colors.HexColor("#c47f1c")
 INK = colors.HexColor("#1d1d22")
 GREY = colors.HexColor("#6b6b73")
@@ -23,8 +23,8 @@ LIGHT = colors.HexColor("#f2f3f2")
 
 body = ParagraphStyle("body", fontName="Body", fontSize=10.5, leading=15.5, textColor=INK, spaceAfter=7, alignment=TA_LEFT)
 small = ParagraphStyle("small", parent=body, fontSize=9, leading=12.5, textColor=GREY)
-h1 = ParagraphStyle("h1", fontName="BodyB", fontSize=19, leading=24, textColor=INK, spaceBefore=4, spaceAfter=10)
-h2 = ParagraphStyle("h2", fontName="BodyB", fontSize=13, leading=17, textColor=ACCENT, spaceBefore=12, spaceAfter=5)
+h1 = ParagraphStyle("h1", fontName="BodyB", fontSize=19, leading=24, textColor=INK, spaceBefore=4, spaceAfter=10, keepWithNext=1)
+h2 = ParagraphStyle("h2", fontName="BodyB", fontSize=13, leading=17, textColor=ACCENT, spaceBefore=12, spaceAfter=5, keepWithNext=1)
 cell = ParagraphStyle("cell", parent=body, fontSize=9, leading=12, spaceAfter=0)
 cellb = ParagraphStyle("cellb", parent=cell, fontName="BodyB")
 note = ParagraphStyle("note", parent=body, fontSize=9.8, leading=14, backColor=LIGHT, borderPadding=(8, 10, 8, 10),
@@ -38,7 +38,7 @@ def table(rows, widths):
     data = [[Paragraph(c, cellb if i == 0 else cell) for c in r] for i, r in enumerate(rows)]
     t = Table(data, colWidths=widths, repeatRows=1)
     t.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e4efe9")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e1edf8")),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LINEBELOW", (0, 0), (-1, -1), 0.4, colors.HexColor("#d5d7d5")),
         ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
@@ -50,10 +50,10 @@ def table(rows, widths):
 
 # ------------------------------------------------------------------ cover
 S.append(Spacer(1, 70 * mm))
-S.append(Paragraph("DVIANCE", ParagraphStyle("c1", fontName="BodyB", fontSize=34, leading=40, textColor=INK)))
+S.append(Paragraph("DIETCOKE AUDIO", ParagraphStyle("c1", fontName="BodyB", fontSize=30, leading=36, textColor=INK)))
 S.append(Paragraph("MID RECOVER", ParagraphStyle("c2", fontName="BodyB", fontSize=34, leading=42, textColor=ACCENT)))
 S.append(Spacer(1, 8))
-S.append(Paragraph("Manuel d'utilisation — version 2.0.1", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
+S.append(Paragraph("Manuel d'utilisation — version 2.2.0", ParagraphStyle("c3", fontName="Body", fontSize=14, leading=20, textColor=GREY)))
 S.append(Spacer(1, 18))
 S.append(Paragraph("Restauration du mid, compatibilité mono et phantom center, en trois bandes.<br/>"
                    "VST3 (Windows, macOS) et AU (macOS).",
@@ -89,28 +89,28 @@ P("Les versions VST3 et AU se compilent automatiquement à chaque modification d
 # ------------------------------------------------------------------ 3
 S.append(PageBreak())
 P("3. L'interface", h1)
-img = Image(os.path.join(os.path.dirname(os.path.abspath(__file__)), "MidRecover_interface.png"), width=170 * mm, height=170 * mm * 724 / 1290)
+img = Image(os.path.join(os.path.dirname(os.path.abspath(__file__)), "MidRecover_interface.png"), width=170 * mm, height=170 * mm * 1200 / 2320)
 S.append(img)
-S.append(Paragraph("Exemple : Mono Guard actif sur le médium et l'aigu, Recover à 150 % sur le grave, Gain match actif. À droite : vectorscope, ruban stéréo par fréquence et historique de corrélation.", small))
-P("L'interface se lit de haut en bas. La <b>barre du haut</b> réunit les presets, le comparateur A/B, la case Single "
-  "band, le Bypass, le mode de traitement, le menu Monitor (ce que vous écoutez) et l'interrupteur Tips. Viennent ensuite <b>trois cadres de bande</b>, grave, médium et aigu ; leur titre "
-  "indique la plage de fréquences réelle, mise à jour quand vous déplacez les crossovers. Chaque cadre contient le "
-  "vumètre de la bande, un bouton S (solo), la case Guard et ses boutons rangés en deux sections : IMAGE (Width, Recover) et CENTRE "
-  "(Phantom, absent de la bande grave). Ces boutons n'agissent que sur leur bande.")
-P("Le cadre <b>GLOBAL</b> rassemble les réglages communs aux trois bandes : les deux fréquences de séparation, la "
-  "tolérance du Mono Guard, le gain de sortie et le Gain match. Tout en bas, le "
-  "<b>panneau Tips</b> donne un diagnostic en temps réel. Le cadre <b>ANALYSE</b>, à droite, montre le vectorscope et "
-  "le ruban stéréo par fréquence et l'historique de corrélation (chapitre 9).")
+S.append(Paragraph("Exemple : Mono Guard actif sur le médium et l'aigu, Recover à 150 % sur le grave, Gain match actif. À droite : image stéréo, ruban par fréquence et historique de corrélation.", small))
+P("L'interface se lit de haut en bas. La <b>barre du haut</b> réunit le comparateur A/B, les presets, Tips et Bypass. Juste "
+  "dessous, trois sélecteurs : <b>écoute</b> (ce que vous entendez), <b>mode</b> (zéro latence ou phase linéaire) et "
+  "<b>bande unique</b>. Viennent ensuite <b>trois cadres de bande</b>, low, mid et high ; leur titre indique la plage de "
+  "fréquences réelle, mise à jour quand vous déplacez les séparations. Chaque cadre contient le vumètre de la bande, les "
+  "boutons solo et guard, et les potards width, recover et phantom (absent de la bande low). Ils n'agissent que sur leur "
+  "bande.")
+P("En bas se trouvent les réglages communs aux trois bandes : les deux fréquences de séparation, la tolérance du Mono "
+  "Guard, le gain de sortie et le Gain match. Le cadre de droite montre l'image stéréo, le ruban par fréquence et "
+  "l'historique de corrélation (chapitre 9).")
 P("La fenêtre est redimensionnable : tirez son coin inférieur droit. Les proportions sont conservées, de 60 à 160 % de "
   "la taille d'origine, et la taille est mémorisée avec le projet.")
 
 P("Lire le vumètre de corrélation", h2)
 P("Chaque bande a un vumètre gradué de +1 à −1. En haut (+1), la bande est parfaitement mono ; au milieu (0), gauche et "
-  "droite n'ont aucun lien ; en bas (−1), tout s'annule en mono. Le <b>trait blanc</b> montre le signal qui entre. La "
-  "<b>barre</b> montre le signal qui sort après traitement : crème quand c'est sain, rouge sous zéro. Le <b>trait "
-  "ambre</b> est la tolérance du Mono Guard. La fine <b>jauge ambre</b> à droite descend quand Guard rétrécit la bande, "
-  "comme un indicateur de réduction de gain ; quand Guard est coché, le pourcentage de réduction s'affiche sous les "
-  "valeurs in et out.")
+  "droite n'ont aucun lien ; en bas (−1), tout s'annule en mono. Le <b>curseur blanc</b> montre le signal qui entre. La "
+  "<b>barre</b> montre le signal qui sort après traitement : bleue quand c'est sain, rouge sous zéro. Le <b>trait "
+  "sombre</b> est la tolérance du Mono Guard. La fine <b>jauge sombre</b> à droite descend quand Guard rétrécit la bande, "
+  "comme un indicateur de réduction de gain. Sous la barre, le grand chiffre donne la corrélation de sortie, et « in » celle "
+  "de l'entrée.")
 
 # ------------------------------------------------------------------ 4
 S.append(PageBreak())
@@ -123,12 +123,12 @@ P("<b>Recover</b> va de 0 à 200 %. Jusqu'à 100 %, il décide du sort du Side r
   "de filtrage. Recover est intelligent : il ne récupère que la part du Side qui s'annulerait réellement en mono. Une "
   "source simplement pannée sur un côté ne prend donc pas de niveau quand vous la rétrécissez ; une source en "
   "opposition de phase, elle, retrouve tout son niveau.")
-P("En Linear phase, ce qui est replié au centre subit une rotation exacte de 90° : l'image reste parfaitement "
-  "symétrique, quelle que soit la largeur, et la récupération reste complète jusqu'à 25 Hz environ (−0,7 dB à 20 Hz). "
-  "En Zero latency, faute de latence, cette rotation n'est pas possible et le plugin utilise un décorrélateur. Sur des "
-  "sons tenus et une largeur intermédiaire (Width entre 10 et 90 % avec Recover), certaines notes peuvent alors se "
-  "décaler à gauche ou à droite. Pour ce type de réglage sur des pads ou des accords, préférez le mode Linear phase. "
-  "À Width 0 % ou 100 %, le problème ne se pose pas.", note)
+P("Ce qui est replié au centre subit une rotation de 90° : l'image reste symétrique, quelle que soit la largeur. "
+  "En Linear phase, la rotation est exacte et la récupération reste complète jusqu'à 25 Hz environ (−0,7 dB à 20 Hz). "
+  "En Zero latency, elle est obtenue sans latence par une paire de filtres passe-tout (précision de l'ordre de 1,5°, "
+  "écart gauche/droite inférieur à 0,2 dB de 40 Hz à 15 kHz). Le signal passe alors lui aussi par un passe-tout, identique "
+  "à gauche et à droite : l'image n'en est pas modifiée. Ce chemin ne s'active que lorsqu'un réglage quitte le neutre, "
+  "avec un fondu de 30 ms ; au neutre, la sortie reste identique au bit près.", note)
 P("Au-delà de 100 %, Recover renforce en mono ce qui s'y annule, même avec Width à 100 % : un pad très large ou une "
   "réverbération qui disparaît sur une enceinte mono redevient présent. À 200 %, ce contenu est restitué en mono à son "
   "niveau stéréo d'origine, et jusqu'à +6 dB au-dessus si la bande est aussi rétrécie. En stéréo, on ajoute au centre "
@@ -169,19 +169,19 @@ table([
 # ------------------------------------------------------------------ 5
 P("5. Mono Guard", h1)
 P("Mono Guard protège une bande contre les pertes en mono sans que vous ayez à surveiller le vumètre. Cochez Guard sur "
-  "une bande : tant que sa corrélation de sortie reste au-dessus du trait ambre, il ne fait rien. Si elle descend "
+  "une bande : tant que sa corrélation de sortie reste au-dessus du trait sombre, il ne fait rien. Si elle descend "
   "durablement dessous, il calcule la largeur exacte qui permet de revenir au niveau du trait, en tenant compte de ce "
   "que Recover replie au centre, et s'y rend en douceur. La correction est proportionnelle : un petit écart donne une "
   "petite correction. La quantité repliée suit le réglage Recover de la bande ; à 0 %, Guard se contente de rétrécir.")
 P("Guard mesure la corrélation sur environ 225 ms, alors que le vumètre de la bande montre "
-  "l'image en temps réel. Il est donc normal de voir la barre plonger brièvement sous le trait ambre sans que Guard "
+  "l'image en temps réel. Il est donc normal de voir la barre plonger brièvement sous le trait sombre sans que Guard "
   "intervienne : il ignore les creux passagers et ne corrige que ce qui dure.", note)
 P("La <b>Tolérance</b> fixe ce seuil. <b>Strict</b> (0,3) intervient tôt et garde une image serrée, utile pour la radio, "
   "les clubs ou la gravure vinyle. <b>Équilibré</b> (0) laisse passer tout le stéréo large mais sain et n'agit que "
   "quand une bande commence à s'annuler en mono ; il convient à la plupart des situations. <b>Large</b> (−0,3) laisse "
   "beaucoup de liberté et ne rattrape que les annulations franches. Pour un réglage fin, "
-  "faites glisser le trait ambre directement sur n'importe quel vumètre ; la tolérance passe alors en <b>Perso</b> et sa "
-  "valeur s'affiche dans le cadre GLOBAL.")
+  "faites glisser le trait sombre directement sur n'importe quel vumètre ; la tolérance passe alors en <b>Perso</b> et sa "
+  "valeur s'affiche à côté de « tolérance du guard ».")
 P("La vitesse du Guard est fixe, réglée pour le mastering : l'essentiel de la correction est fait en 0,8 s environ et "
   "la largeur d'origine revient en 1,5 s. C'est une correction invisible qui suit l'évolution du morceau, sans faire bouger l'image ni "
   "« respirer » le stéréo. Les anciennes vitesses Moyenne et Rapide ont été retirées : elles faisaient entendre la "
@@ -205,7 +205,7 @@ P("<b>Changer de mode en cours de lecture</b> se fait sans clic : le son s'effac
   "pas immédiatement, relancez simplement la lecture. En Linear phase, <b>déplacer un crossover</b> est également sans "
   "clic : les nouveaux filtres sont préparés en arrière-plan puis prennent le relais en fondu. Le changement s'entend "
   "donc environ 0,2 s après le geste, et une automation rapide est suivie par paliers successifs.")
-P("<b>Single band.</b> La case Single band, dans la barre du haut, désactive le multibande. Seule la bande centrale "
+P("<b>Single band.</b> Le bouton bande unique, en haut de la fenêtre, désactive le multibande. Seule la bande centrale "
   "reste active, renommée FULL : ses réglages, son vumètre et son Guard s'appliquent alors au spectre complet, sans "
   "aucun crossover. Les bandes grave et aigu, ainsi que les fréquences de séparation, sont grisées et ignorées, mais "
   "leurs réglages sont conservés pour le retour en multibande. Le phantom center suit la même logique : seul le gain "
@@ -213,8 +213,10 @@ P("<b>Single band.</b> La case Single band, dans la barre du haut, désactive le
   "aux sources dont le problème de largeur n'est pas lié à une zone de fréquence. Il fonctionne dans les deux modes de "
   "traitement et reste transparent au bit près au neutre.")
 P("Dans les deux modes, avec tous les réglages au neutre, la sortie est identique au bit près à l'entrée, retard compris "
-  "en Linear phase. Le plugin ne filtre jamais le signal sec : il lui ajoute seulement les corrections demandées. Ne "
-  "l'utilisez donc pas en parallèle avec une copie non traitée du signal en Linear phase sans compenser la latence.", note)
+  "en Linear phase. En dehors du neutre, le signal sec n'est pas filtré en Linear phase ; "
+  "en Zero latency, il subit une rotation de phase, la même à gauche et à droite. N'utilisez donc pas le plugin en "
+  "parallèle avec une copie non traitée du signal : en Zero latency cela créerait du filtrage, et en Linear phase il "
+  "faudrait compenser la latence.", note)
 
 P("7. Phantom center", h1)
 P("Le Mid n'est pas « ce qu'on entend au centre » : c'est la somme de ce qui est commun à gauche et à droite. Une guitare "
@@ -226,7 +228,7 @@ P("Pour la compatibilité mono, il agit dans les deux sens : remonter légèreme
   "le rétrécir en stéréo ; le baisser donne une impression de largeur sans pousser le Side, donc sans créer "
   "d'annulations. Il peut aussi dépanner pour rééquilibrer une voix noyée dans un mix dont vous n'avez pas les pistes.")
 P("La sélectivité de l'extraction et la protection des transitoires sont fixes, réglées sur les valeurs qui "
-  "fonctionnent en mastering. Vérifiez toujours ce qui est extrait avec Monitor &gt; Phantom center only : vous "
+  "fonctionnent en mastering. Vérifiez toujours ce qui est extrait avec l'écoute phantom : vous "
   "devriez entendre surtout la voix et la rythmique.")
 P("La <b>protection des transitoires</b> évite que le phantom center accentue les attaques. Les consonnes, plosives et "
   "frappes sont les moments les plus purement centraux d'un mix : sans protection, elles recevraient le gain complet "
@@ -241,9 +243,9 @@ P("En mastering, des valeurs de 0,3 à 1,5 dB suffisent. Comme seule la différe
 # ------------------------------------------------------------------ 8
 P("8. Gain match", h1)
 P("Élargir, monter Phantom ou Recover augmente le niveau global, et l'oreille préfère toujours ce qui est plus fort : "
-  "les comparaisons avant/après sont alors faussées. L'option <b>Gain match</b>, dans le groupe SORTIE, compare en "
+  "les comparaisons avant/après sont alors faussées. L'option <b>Gain match</b>, en bas de la fenêtre, compare en "
   "continu le niveau traité au niveau d'origine sur quelques secondes et corrige la sortie en douceur, pour que seul "
-  "l'équilibre change, pas le volume. La compensation appliquée s'affiche sous la case. Elle reste exactement à 0 dB "
+  "l'équilibre change, pas le volume. La compensation appliquée s'affiche à côté du bouton. Elle reste exactement à 0 dB "
   "quand tous les réglages sont au neutre, et ne s'applique qu'aux écoutes Stereo et Mono check.")
 P("La mesure étant lente, la compensation met quelques secondes à se stabiliser après un changement de réglage. C'est "
   "voulu : un auto-gain rapide ferait pomper le son. Pour l'export final, vous pouvez la garder active ou la désactiver "
@@ -254,7 +256,7 @@ P("<b>Bypass.</b> Le bouton Bypass, dans la barre du haut, fait entendre le sign
   "compensé en latence, donc la comparaison reste calée dans le temps même en Linear phase, et il passe par un fondu "
   "de 20 ms pour éviter les clics. Il neutralise aussi Gain match et Output : vous comparez le traitement, pas un "
   "changement de volume. Le bypass de votre DAW utilise le même mécanisme.")
-P("<b>Solo.</b> Le bouton S de chaque bande fait entendre cette bande seule, traitée, sans le phantom center. Recliquez "
+P("<b>Solo.</b> Le bouton solo de chaque bande fait entendre cette bande seule, traitée, sans le phantom center. Recliquez "
   "pour revenir à l'écoute complète. C'est le moyen le plus rapide de repérer où se trouve un problème de largeur et de "
   "placer les crossovers. Le solo n'existe pas en Single band.")
 P("<b>Presets et A/B.</b> Le menu Presets propose des points de départ : Init (tout au neutre), Mastering sûr, Grave "
@@ -262,7 +264,7 @@ P("<b>Presets et A/B.</b> Le menu Presets propose des points de départ : Init (
   "neutre, sauf Tips et Bypass. Les boutons A et B sont deux mémoires de réglages : cliquez sur l'autre lettre pour "
   "basculer, le réglage en cours étant mémorisé automatiquement. Le bouton A → B (ou B → A) copie le réglage en cours "
   "dans l'autre mémoire. Les mémoires A/B durent le temps de la session.")
-P("<b>Vectorscope.</b> Le cadre ANALYSE montre le signal de sortie tel que vous l'entendez en stéréo. Un signal mono "
+P("<b>Image stéréo.</b> Le vectorscope montre le signal de sortie tel que vous l'entendez en stéréo. Un signal mono "
   "forme une ligne verticale (axe M) ; plus l'image est large, plus le nuage s'étale ; un nuage qui penche vers "
   "l'horizontale (axe S) signale du contenu en opposition de phase, qui s'annulera en mono. Les diagonales L et R "
   "indiquent les sons pannés à fond.")
@@ -270,32 +272,31 @@ P("<b>Ruban stéréo par fréquence.</b> Sous le vectorscope, un ruban parcourt 
   "montre à la fois la largeur, la position et la phase de chaque zone de fréquences. Son <b>épaisseur</b> indique la "
   "largeur : un ruban fin signale un contenu cohérent, mono ou simplement panné ; un ruban épais, un contenu large ou "
   "décorrélé. Sa <b>position</b> indique le placement : il monte quand le contenu penche à gauche (L) et descend "
-  "quand il penche à droite (R). Sa <b>couleur</b> indique la phase : crème quand tout va bien, rouge quand le contenu "
-  "est en opposition de phase et s'annulera en mono. Les crossovers sont indiqués en pointillés ambre. Un grave qui "
+  "quand il penche à droite (R). Sa <b>couleur</b> indique la phase : bleue quand tout va bien, rouge quand le contenu "
+  "est en opposition de phase et s'annulera en mono. Les crossovers sont indiqués en pointillés. Un grave qui "
   "s'épaissit ou rougit est le signe typique d'un bas trop large, à resserrer avec Width sur la bande grave. Comme "
   "tout affichage, il guide l'écoute sans la remplacer : vérifiez toujours en Mono check. Le ruban montre la "
-  "<b>tendance sur environ six secondes</b>, en lissant les fréquences voisines. Chaque instant y compte autant, "
+  "<b>tendance sur environ six secondes</b>, en regroupant les fréquences voisines sur environ une "
+  "octave de chaque côté : il montre l'allure générale, pas le détail bande par bande. Un très léger décalage à gauche ou à "
+  "droite (moins de 1 dB) est affiché centré. Chaque instant y compte autant, "
   "quel que soit son niveau : un kick ou un refrain plus fort ne fait plus basculer tout l'affichage. Les silences "
   "et l'arrêt du transport ne sont pas comptés, donc le dernier état reste affiché. Quand vous touchez un réglage, la "
   "mémoire se raccourcit à une demi-seconde pour montrer tout de suite l'effet, puis s'allonge d'elle-même.")
 P("<b>Historique de corrélation.</b> Sous le ruban, la courbe retrace la corrélation globale de sortie sur les "
-  "cinq dernières secondes, avec la tolérance du Mono Guard en ambre. Elle distingue un problème ponctuel, comme un "
+  "cinq dernières secondes, avec la tolérance du Mono Guard en pointillés. Elle distingue un problème ponctuel, comme un "
   "effet sur quelques notes que Guard suffit à traiter, d'un problème permanent, qu'il vaut mieux corriger avec Width "
   "et Recover.")
 
-P("10. Monitor et Tips", h1)
-P("Le menu <b>Monitor</b> propose quatre écoutes. <b>Stereo</b> est l'écoute normale. <b>Mono check</b> somme la sortie en "
+P("10. Écoute et Tips", h1)
+P("Le sélecteur <b>écoute</b> propose quatre positions, dont voici les noms dans l'automation du DAW. <b>Stereo</b> est l'écoute normale. <b>Mono check</b> somme la sortie en "
   "mono pour vérifier la compatibilité. <b>Recovered only</b> fait entendre uniquement ce que Recover et Mono Guard "
   "réinjectent dans le centre, pratique pour doser. <b>Phantom center only</b> fait entendre le centre extrait (mode "
   "Linear phase). Pensez à revenir sur Stereo avant d'exporter.")
-P("Quand <b>Tips</b> est activé, chaque réglage affiche une info-bulle au survol, et le panneau du bas diagnostique en "
-  "continu la bande la moins compatible mono : il signale une corrélation négative ou faible et propose des réglages de "
-  "départ. Il indique aussi ce que fait le Mono Guard (par exemple « Médium : Guard rétrécit de 35 % pour tenir la "
-  "tolérance Équilibré »), et rappelle quand le phantom center est inactif à cause du mode.")
+P("Quand <b>Tips</b> est activé, chaque réglage affiche une info-bulle au survol.")
 
 P("11. Méthodes de travail", h1)
 P("Rattraper une source trop large", h2)
-P("Placez Mid Recover sur la piste ou le bus concerné. Repérez la bande dont le trait blanc est bas ou sous zéro. "
+P("Placez Mid Recover sur la piste ou le bus concerné. Repérez la bande dont le curseur blanc est bas ou sous zéro. "
   "Laissez Recover à 100 % et descendez Width de cette bande jusqu'à ce que la barre ne soit plus rouge, en général entre 30 "
   "et 70 %. Comparez en Mono check : la source doit garder son niveau et sa présence. Si le problème est intermittent, "
   "laissez Width à 100 % et cochez plutôt Guard.")
@@ -323,11 +324,11 @@ P("<b>Où sont passés Center, Mix, Focus, Transients et Réaction ?</b> Retiré
   "ignorés.")
 P("<b>Pourquoi le niveau bouge-t-il lentement après un réglage ?</b> C'est Gain match qui se recale sur quelques "
   "secondes. Désactivez-le si vous préférez régler le niveau vous-même.")
-P("<b>Quelle version ai-je ?</b> Le numéro est affiché à côté du nom du plugin, en haut à gauche. Il change à "
+P("<b>Quelle version ai-je ?</b> Le numéro est affiché sous le nom du plugin, en haut à gauche. Il change à "
   "chaque mise à jour, ce qui permet aussi à votre DAW de détecter la nouvelle version.")
 P("<b>Le plugin accepte-t-il le mono ?</b> Non, il est conçu pour une entrée et une sortie stéréo.")
 S.append(Spacer(1, 16))
-P("Mid Recover 2.0.1 — DVIANCE, Bruxelles.", small)
+P("Mid Recover 2.2.0 — Dietcoke audio, Bruxelles.", small)
 
 
 # ------------------------------------------------------------------ page decoration
@@ -354,7 +355,7 @@ def page(c, d):
 
 doc = BaseDocTemplate(os.path.join(os.path.dirname(os.path.abspath(__file__)), "MidRecover_Manuel.pdf"), pagesize=A4,
                       leftMargin=20 * mm, rightMargin=20 * mm, topMargin=20 * mm, bottomMargin=22 * mm,
-                      title="Mid Recover — Manuel", author="DVIANCE")
+                      title="Mid Recover — Manuel", author="Dietcoke audio")
 fr = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="f")
 doc.addPageTemplates([PageTemplate(id="cover", frames=[fr], onPage=cover),
                       PageTemplate(id="main", frames=[fr], onPage=page)])

@@ -121,7 +121,8 @@ struct Band
 
     Band()
     {
-        const double k[4] = { 0.4021921162426, 0.8561710882420, 0.9722909545651, 0.9952884791278 };
+        // chain A of Niemitalo's 90-degree pair (the dry path runs through chain B, see Engine::process)
+        const double k[4] = { 0.6923878, 0.9360654322959, 0.9882295226860, 0.9987488452737 };
         for (int i = 0; i < 4; ++i) ap[i].set (k[i]);
     }
 
@@ -193,7 +194,7 @@ struct Band
         // that part is recovered, decorrelated, into the mid.
         const double al = std::clamp (ems / (em + 1e-12), -1.0, 1.0);
         double sp = s - al * m;
-        for (auto& a : ap) sp = a (sp);           // zero latency: decorrelating allpass (keeps running)
+        for (auto& a : ap) sp = a (sp);           // zero latency: chain A (+1 sample in Engine) = dry chain B rotated by 90 degrees
         if (useH) sp = hs - al * hm;             // linear phase: exact 90-degree rotation -> symmetric image
         // up to 100 %: fold back the side removed by Width / Mono Guard.
         // above 100 %: extra mono reinforcement of the cancelling part, even at full width.
@@ -303,6 +304,8 @@ public:
 
         for (auto& b : band) b.reset();
         xM.reset(); xS.reset();
+        resetPair();
+        kq = 1 - std::exp (-1 / (0.03 * sr));   // 30 ms fade into / out of the rotated path
         zf1 = P.f1; zf2 = std::max (P.f2, P.f1 * 2);
         fresh = true;
         enterMode (P.mode);
@@ -334,6 +337,7 @@ public:
                 && (p.width[b] != 1.0 || p.recover[b] > 1.0 || p.phantomDb[b] != 0.0 || p.autoOn[b]))
                 neutral = false;
         if (p.bypass) neutral = true;   // nothing is added: gain match stays at unity
+        if (fresh) qz = neutral ? 0.0 : 1.0;   // nothing played yet: start directly on the right path
     }
 
     int latency() const { return activeMode == 1 ? D : 0; }
@@ -412,8 +416,39 @@ public:
             act += (tAct - act) * kfade;  if (std::abs (tAct - act) < 1e-6) act = tAct;
             const double amt = act;
 
-            double oL = dryL + amt * (dM + dS + pcd);
-            double oR = dryR + amt * (dM - dS + pcd);
+            // a: dry + width correction (+ phantom centre), b: Recover injection (mono)
+            double aL = dryL + amt * (dS + pcd), aR = dryR + amt * (pcd - dS), bInj = amt * dM;
+
+            int mon = P.monitor;
+            if (P.bypass && mon >= 2) mon = 0;
+
+            // solo: listen to one band only (processed, without phantom centre)
+            if (P.solo > 0 && ! P.singleBand)
+            {
+                const int b = P.solo - 1;
+                const double bm = b == 0 ? lm : b == 1 ? mm : hm;
+                const double bs = (b == 0 ? ls : b == 1 ? ms : hs) + amt * band[b].ds;
+                aL = bm + bs; aR = bm - bs; bInj = amt * band[b].dm;
+            }
+
+            double oL, oR;
+            if (! linear)
+            {
+                // B chain on the dry path keeps running so that the fade never starts from a cold filter
+                double xl = aL, xr = aR;
+                for (int i = 0; i < 4; ++i) { xl = apBL[i] (xl); xr = apBR[i] (xr); }
+                const double inj = zInj; zInj = bInj;              // chain A + 1 sample
+                const double qt = neutral ? 0.0 : 1.0;
+                qz += (qt - qz) * kq; if (std::abs (qt - qz) < 1e-6) qz = qt;
+                if (qz == 0.0)      { oL = aL + bInj; oR = aR + bInj; }   // neutral: exact dry
+                else if (qz == 1.0) { oL = xl + inj;  oR = xr + inj; }
+                else
+                {
+                    oL = aL + bInj + qz * (xl + inj - aL - bInj);
+                    oR = aR + bInj + qz * (xr + inj - aR - bInj);
+                }
+            }
+            else { oL = aL + bInj; oR = aR + bInj; }   // linear phase: exact Hilbert rotation already in bInj
 
             // gain match: slow loudness comparison processed vs dry (latency-aligned)
             gmIn  += (dryL * dryL + dryR * dryR - gmIn) * kgm;
@@ -423,17 +458,6 @@ public:
                 target = (gmIn > 1e-10 && gmOut > 1e-10) ? std::clamp (std::sqrt (gmIn / gmOut), 0.25, 4.0) : gm;
             gm += (target - gm) * kgs;
             if (std::abs (target - gm) < 1e-7) gm = target;   // lands exactly on 1 at neutral
-            int mon = P.monitor;
-            if (P.bypass && mon >= 2) mon = 0;
-
-            // solo: listen to one band only (processed, without phantom centre)
-            if (P.solo > 0 && ! P.singleBand)
-            {
-                const int b = P.solo - 1;
-                const double bm = (b == 0 ? lm : b == 1 ? mm : hm) + amt * band[b].dm;
-                const double bs = (b == 0 ? ls : b == 1 ? ms : hs) + amt * band[b].ds;
-                oL = bm + bs; oR = bm - bs;
-            }
 
             double gTot = (mon <= 1 ? gm : 1.0) * og;
             if (act != 1.0) gTot = 1.0 + act * (gTot - 1.0);   // bypass also fades gain match / output to unity
@@ -464,7 +488,7 @@ public:
         }
         // safety: a NaN / inf reaching the input (broken upstream plugin) would poison the filter
         // states forever. Detect it once per block, silence the block and restart clean.
-        if (! std::isfinite (cLL + cRR + cLR + gmOut + band[0].es + band[1].es + band[2].es
+        if (! std::isfinite (cLL + cRR + cLR + gmOut + zInj + apBL[3].y1 + apBR[3].y1 + band[0].es + band[1].es + band[2].es
                              + band[0].em + band[1].em + band[2].em + xM.l.z1 + xS.l.z1 + xM.h.z1 + xS.h.z1))
         {
             std::fill (left, left + numSamples, 0.0f);
@@ -495,15 +519,24 @@ private:
     {
         for (auto& b : band) b.reset();
         xM.reset(); xS.reset();
+        resetPair();
         cLL = cRR = cLR = 0; gmIn = gmOut = 0; gm = 1;
         std::fill (scopeL, scopeL + scopeSize, 0.0f); std::fill (scopeR, scopeR + scopeSize, 0.0f);
         if (activeMode == 1) enterMode (1);   // clears the FIR / STFT buffers
         else { std::fill (acc.begin(), acc.end(), 0.0); }
     }
 
+    void resetPair()
+    {
+        const double k[4] = { 0.4021921162426, 0.8561710882420, 0.9722909545651, 0.9952884791278 };   // chain B
+        for (int i = 0; i < 4; ++i) { apBL[i].set (k[i]); apBR[i].set (k[i]); apBL[i].reset(); apBR[i].reset(); }
+        zInj = 0;
+    }
+
     void enterMode (int mode)
     {
         activeMode = mode;
+        if (mode == 0) { resetPair(); for (auto& b : band) for (auto& a : b.ap) a.reset(); }
         if (mode == 1)
         {
             resetLinear();
@@ -694,6 +727,11 @@ private:
     double kfade = 0, act = 1, cLL = 0, cRR = 0, cLR = 0, katt = 0, krel = 0, kgw = 0;
     int sw = 0;
     bool neutral = true;
+    // zero latency: Niemitalo 90-degree pair. Dry + width correction through chain B, Recover injection through
+    // chain A delayed by one sample -> +/-90 degrees within ~1.5 degree from 20 Hz to 20 kHz, symmetric image.
+    // qz fades between the untouched dry (0, bit-identical at neutral) and the rotated path (1, as soon as a control moves).
+    Allpass2 apBL[4], apBR[4];
+    double zInj = 0, qz = 0, kq = 0;
     double gw[3] { 1, 1, 1 }, gr[3] { 1, 1, 1 }, gp[3] {};
     Params P;
     Globals g {};

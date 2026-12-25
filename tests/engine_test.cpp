@@ -308,13 +308,14 @@ int main()
             return 20 * std::log10 (rms (l, n5 / 2, n5) / rms (r, n5 / 2, n5));
         };
         double worstZ = 0, worstL = 0;
-        for (double f : { 100.0, 500.0, 2000.0, 8000.0 })
+        for (double f : { 40.0, 100.0, 500.0, 2000.0, 8000.0, 15000.0 })
         {
             const double z = tilt (0, f), li = tilt (1, f);
             std::printf ("      %5.0f Hz: L/R imbalance %+.2f dB zero latency, %+.2f dB linear phase\n", f, z, li);
             worstZ = std::max (worstZ, std::abs (z)); worstL = std::max (worstL, std::abs (li));
         }
         check (worstL < 0.2, "Linear phase: Recover keeps the image symmetric (true 90-degree rotation)");
+        check (worstZ < 0.3, "Zero latency: Recover keeps the image symmetric (Niemitalo 90-degree pair)");
     }
 
     // Moving a crossover in Linear phase: crossfade between kernel sets, no click
@@ -412,6 +413,26 @@ int main()
         const double g50 = gainAt (50), g90 = gainAt (90), g1k = gainAt (1000);
         std::printf ("      phantom +6 dB (mid/high), centred tones: 50 Hz %+.2f dB, 90 Hz %+.2f dB, 1 kHz %+.2f dB\n", g50, g90, g1k);
         check (std::abs (g50) < 0.05 && std::abs (g90) < 0.1 && std::abs (g1k - 6) < 0.15, "Phantom centre: low end excluded, mids follow the gain");
+    }
+
+    // Zero latency: leaving / returning to neutral fades in and out of the rotated path without a click
+    {
+        Engine e; e.prepare (sr); Engine::Params p; e.setParams (p);
+        const size_t n6 = 2 * 48000;
+        std::vector<float> l (n6), r (n6);
+        for (size_t i = 0; i < n6; ++i) { l[i] = 0.5f * (float) std::sin (2 * dmr::kPi * 1000.0 * i / sr); r[i] = 0.5f * (float) std::sin (2 * dmr::kPi * 1000.0 * i / sr + 1.0); }
+        auto x = l;
+        double maxJump = 0, sigJump = 0;
+        for (size_t i = 0; i < n6; i += 256)
+        {
+            if (i == n6 / 4)     { p.width[1] = 0.5; e.setParams (p); }
+            if (i == 3 * n6 / 4) { p.width[1] = 1.0; e.setParams (p); }
+            e.process (l.data() + i, r.data() + i, 256);
+        }
+        for (size_t i = 1; i < n6; ++i) { maxJump = std::max (maxJump, (double) std::abs (l[i] - l[i - 1])); sigJump = std::max (sigJump, (double) std::abs (x[i] - x[i - 1])); }
+        bool exact = true; for (size_t i = n6 - 4800; i < n6; ++i) if (l[i] != x[i]) { exact = false; break; }
+        std::printf ("      zero latency, path fade: max step %.4f (signal %.4f)\n", maxJump, sigJump);
+        check (maxJump < sigJump * 1.2 && exact, "Zero latency: click-free fade to the rotated path, bit-identical again at neutral");
     }
 
     std::printf (fails ? "\n%d check(s) failed\n" : "\nall checks passed\n", fails);
