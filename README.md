@@ -4,6 +4,10 @@ Plugin M/S 3 bandes pour restaurer du mid sur des sources trop larges et sécuri
 Width (jusqu'à 200 %, pour rétrécir ou élargir) / Recover (jusqu'à 200 %) / Phantom center par bande, Mono Guard, Gain match, modes Zero latency
 (transparent au bit près au neutre) et Linear phase (FIR + phantom center, latence déclarée au DAW), Tips.
 
+## Télécharger
+
+Dernière version vérifiée (liens fixes) : [MidRecover Windows](https://github.com/V1ancy/mid-recover/releases/latest/download/MidRecover-Windows.zip), [MidRecover Mac](https://github.com/V1ancy/mid-recover/releases/latest/download/MidRecover-Mac.zip), [manuel](https://github.com/V1ancy/mid-recover/releases/latest/download/MidRecover_Manuel.pdf).
+
 ## Compiler
 Pousser ce dossier dans un dépôt GitHub : l'onglet Actions compile Windows (VST3) et macOS (VST3 + AU,
 universel) et met les fichiers en téléchargement (Artifacts).
