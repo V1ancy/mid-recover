@@ -234,7 +234,7 @@ public:
     };
 
     // fixed voicing (former user controls, frozen at the values that work in mastering)
-    static constexpr double kGuardMs = 300.0;    // Mono Guard: slow, invisible correction that follows the song
+    static constexpr double kGuardMs = 150.0;    // Mono Guard: slow, invisible correction that follows the song
     static constexpr double kFocus = 4.0;        // phantom centre selectivity
     static constexpr double kTransient = 0.6;    // phantom centre transient protect (0..1)
 
@@ -296,9 +296,9 @@ public:
         ksm  = 1 - std::exp (-1 / (0.02 * sr));
         kenv = 1 - std::exp (-1 / (0.05 * sr));
         modeStep = 1.0 / (0.01 * sr);            // 10 ms fades when the mode changes
-        katt = 1 - std::exp (-1 / (kGuardMs * 0.001 * sr));   // Mono Guard: narrows in ~300 ms
-        krel = 1 - std::exp (-1 / (kGuardMs * 0.004 * sr));   // ...and lets go in ~1.2 s
-        kgw  = 1 - std::exp (-1 / (kGuardMs * 0.0015 * sr));  // measurement window ~450 ms
+        katt = 1 - std::exp (-1 / (kGuardMs * 0.001 * sr));   // Mono Guard: glide 150 ms; 90 % of the correction in ~0.8 s, window included
+        krel = 1 - std::exp (-1 / (kGuardMs * 0.004 * sr));   // glide 600 ms; 90 % released in ~1.5 s
+        kgw  = 1 - std::exp (-1 / (kGuardMs * 0.0015 * sr));  // measurement window ~225 ms
         g.ksm = ksm; g.kenv = kenv; g.att = katt; g.rel = krel; g.kg = kgw;
 
         for (auto& b : band) b.reset();

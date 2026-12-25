@@ -173,7 +173,7 @@ P("Mono Guard protège une bande contre les pertes en mono sans que vous ayez à
   "durablement dessous, il calcule la largeur exacte qui permet de revenir au niveau du trait, en tenant compte de ce "
   "que Recover replie au centre, et s'y rend en douceur. La correction est proportionnelle : un petit écart donne une "
   "petite correction. La quantité repliée suit le réglage Recover de la bande ; à 0 %, Guard se contente de rétrécir.")
-P("Guard mesure la corrélation sur environ 450 ms, alors que le vumètre de la bande montre "
+P("Guard mesure la corrélation sur environ 225 ms, alors que le vumètre de la bande montre "
   "l'image en temps réel. Il est donc normal de voir la barre plonger brièvement sous le trait ambre sans que Guard "
   "intervienne : il ignore les creux passagers et ne corrige que ce qui dure.", note)
 P("La <b>Tolérance</b> fixe ce seuil. <b>Strict</b> (0,3) intervient tôt et garde une image serrée, utile pour la radio, "
@@ -182,8 +182,8 @@ P("La <b>Tolérance</b> fixe ce seuil. <b>Strict</b> (0,3) intervient tôt et ga
   "beaucoup de liberté et ne rattrape que les annulations franches. Pour un réglage fin, "
   "faites glisser le trait ambre directement sur n'importe quel vumètre ; la tolérance passe alors en <b>Perso</b> et sa "
   "valeur s'affiche dans le cadre GLOBAL.")
-P("La vitesse du Guard est fixe, réglée pour le mastering : il corrige en 300 ms environ et revient à la largeur "
-  "d'origine en 1,2 s. C'est une correction invisible qui suit l'évolution du morceau, sans faire bouger l'image ni "
+P("La vitesse du Guard est fixe, réglée pour le mastering : l'essentiel de la correction est fait en 0,8 s environ et "
+  "la largeur d'origine revient en 1,5 s. C'est une correction invisible qui suit l'évolution du morceau, sans faire bouger l'image ni "
   "« respirer » le stéréo. Les anciennes vitesses Moyenne et Rapide ont été retirées : elles faisaient entendre la "
   "correction.")
 
